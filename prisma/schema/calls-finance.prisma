@@ -1,0 +1,289 @@
+// =====================================================================
+//  Модуль 7. Видеозвонки
+//  matches → video_calls → video_call_participants; дневные лимиты
+//
+//  Жизненный цикл оплаты:
+//   1. проверка баланса/лимита/блокировок → wallet_holds(active)
+//   2. ожидание ответа (video_call_wait_seconds) → нет ответа: hold released
+//   3. connected_at ставит ТОЛЬКО вебхук сервера видеосвязи (LiveKit),
+//      не клиент → hold captured + запись в лимиты
+//   4. завершение: длительность, причина, финансовый результат
+// =====================================================================
+
+model VideoCall {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  matchId          String          @map("match_id") @db.Uuid
+  initiatorUserId  String          @map("initiator_user_id") @db.Uuid
+  receiverUserId   String          @map("receiver_user_id") @db.Uuid
+  status           VideoCallStatus @default(initiated)
+  /// Имя комнаты LiveKit
+  roomName         String          @unique @map("room_name") @db.VarChar(100)
+  /// Цена в тыйынах на момент звонка (video_call_price может измениться)
+  priceAmount      BigInt          @map("price_amount")
+  /// Календарная дата начала по Asia/Bishkek (звонок в 23:58 — к дате начала)
+  usageDate        DateTime        @map("usage_date") @db.Date
+  ringingStartedAt DateTime?       @map("ringing_started_at") @db.Timestamptz(6)
+  connectedAt      DateTime?       @map("connected_at") @db.Timestamptz(6)
+  endedAt          DateTime?       @map("ended_at") @db.Timestamptz(6)
+  durationSeconds  Int?            @map("duration_seconds")
+  endReason        CallEndReason?  @map("end_reason")
+  endedById        String?         @map("ended_by") @db.Uuid
+  /// Повторное подключение в пределах video_call_reconnect_seconds не расходует лимит
+  reconnectCount   Int             @default(0) @map("reconnect_count") @db.SmallInt
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  match     Match @relation(fields: [matchId], references: [id])
+  initiator User  @relation("CallInitiator", fields: [initiatorUserId], references: [id])
+  receiver  User  @relation("CallReceiver", fields: [receiverUserId], references: [id])
+  endedBy   User? @relation("CallEndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+
+  participants  VideoCallParticipant[]
+  hold          WalletHold?
+  transactions  WalletTransaction[]
+  reports       UserReport[]
+  waliApprovals WaliApprovalRequest[]
+
+  @@index([initiatorUserId, createdAt])
+  @@index([receiverUserId, createdAt])
+  @@index([matchId, createdAt])
+  @@map("video_calls")
+}
+
+model VideoCallParticipant {
+  id       String    @id @default(uuid(7)) @db.Uuid
+  callId   String    @map("call_id") @db.Uuid
+  userId   String    @map("user_id") @db.Uuid
+  /// initiator | receiver | wali
+  role     String    @db.VarChar(20)
+  joinedAt DateTime? @map("joined_at") @db.Timestamptz(6)
+  leftAt   DateTime? @map("left_at") @db.Timestamptz(6)
+
+  call VideoCall @relation(fields: [callId], references: [id], onDelete: Cascade)
+  user User      @relation(fields: [userId], references: [id])
+
+  @@unique([callId, userId])
+  @@map("video_call_participants")
+}
+
+/// Счётчик дня. Проверка лимита — атомарно: SELECT ... FOR UPDATE этой строки
+/// (или INSERT ... ON CONFLICT DO UPDATE ... WHERE count < limit RETURNING).
+model VideoCallDailyUsage {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  userId                String   @map("user_id") @db.Uuid
+  usageDate             DateTime @map("usage_date") @db.Date
+  /// Разных собеседников за день (лимит daily_video_calls_limit, по умолчанию 5)
+  distinctPartnersCount Int      @default(0) @map("distinct_partners_count") @db.SmallInt
+  callsCount            Int      @default(0) @map("calls_count") @db.SmallInt
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, usageDate])
+  @@map("video_call_daily_usage")
+}
+
+/// «Не более одного звонка одному собеседнику в сутки» — UNIQUE защищает от гонок.
+model VideoCallDailyPartner {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  partnerUserId String   @map("partner_user_id") @db.Uuid
+  usageDate     DateTime @map("usage_date") @db.Date
+  firstCallId   String   @map("first_call_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user    User @relation("DailyPartnerUser", fields: [userId], references: [id], onDelete: Cascade)
+  partner User @relation("DailyPartnerPartner", fields: [partnerUserId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, partnerUserId, usageDate])
+  @@map("video_call_daily_partners")
+}
+
+// =====================================================================
+//  Модуль 8. Финансы
+//  users → wallets → wallet_transactions → wallet_ledger_entries;
+//  wallet_holds; payments; refunds; receipts; webhook_events
+//  Все суммы — BIGINT в тыйынах. Ничего не удаляется физически.
+// =====================================================================
+
+model Wallet {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @unique @map("user_id") @db.Uuid
+  /// Полный баланс. CHECK balance >= 0
+  balance     BigInt   @default(0)
+  /// Зарезервировано холдами. CHECK 0 <= held_balance <= balance
+  heldBalance BigInt   @default(0) @map("held_balance")
+  currency    String   @default("KGS") @db.Char(3)
+  isFrozen    Boolean  @default(false) @map("is_frozen")
+  /// Оптимистическая блокировка
+  version     Int      @default(0)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  // Финансовые записи сохраняются при удалении аккаунта → Restrict
+  user          User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactions  WalletTransaction[]
+  ledgerEntries WalletLedgerEntry[]
+  holds         WalletHold[]
+  payments      Payment[]
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  walletId       String                @map("wallet_id") @db.Uuid
+  type           WalletTransactionType
+  status         TransactionStatus     @default(pending)
+  /// CHECK amount > 0; направление — в ledger entries
+  amount         BigInt
+  balanceAfter   BigInt?               @map("balance_after")
+  description    String?               @db.VarChar(255)
+  paymentId      String?               @map("payment_id") @db.Uuid
+  videoCallId    String?               @map("video_call_id") @db.Uuid
+  holdId         String?               @map("hold_id") @db.Uuid
+  idempotencyKey String                @unique @map("idempotency_key") @db.VarChar(255)
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  wallet        Wallet              @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  payment       Payment?            @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  videoCall     VideoCall?          @relation(fields: [videoCallId], references: [id], onDelete: Restrict)
+  hold          WalletHold?         @relation("TransactionHold", fields: [holdId], references: [id], onDelete: Restrict)
+  ledgerEntries WalletLedgerEntry[]
+  capturedHold  WalletHold?         @relation("HoldCaptureTransaction")
+  refund        Refund?
+
+  @@index([walletId, createdAt])
+  @@index([paymentId])
+  @@map("wallet_transactions")
+}
+
+/// Двойная запись: сумма debit = сумме credit в рамках транзакции
+/// (deferred constraint trigger в SQL). wallet_id NULL — системный счёт.
+model WalletLedgerEntry {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  transactionId String          @map("transaction_id") @db.Uuid
+  walletId      String?         @map("wallet_id") @db.Uuid
+  /// user_wallet | user_hold | platform_revenue | payment_gateway | refunds
+  accountCode   String          @map("account_code") @db.VarChar(50)
+  direction     LedgerDirection
+  /// CHECK amount > 0
+  amount        BigInt
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction WalletTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  wallet      Wallet?           @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@index([transactionId])
+  @@index([walletId, createdAt])
+  @@map("wallet_ledger_entries")
+}
+
+/// Резерв стоимости звонка. Нельзя списать один резерв дважды:
+/// capture_transaction_id UNIQUE + переход только из active (CHECK/UPDATE ... WHERE status='active').
+model WalletHold {
+  id                   String     @id @default(uuid(7)) @db.Uuid
+  walletId             String     @map("wallet_id") @db.Uuid
+  videoCallId          String?    @unique @map("video_call_id") @db.Uuid
+  /// CHECK amount > 0
+  amount               BigInt
+  status               HoldStatus @default(active)
+  expiresAt            DateTime   @map("expires_at") @db.Timestamptz(6)
+  captureTransactionId String?    @unique @map("capture_transaction_id") @db.Uuid
+  capturedAt           DateTime?  @map("captured_at") @db.Timestamptz(6)
+  releasedAt           DateTime?  @map("released_at") @db.Timestamptz(6)
+  createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  wallet             Wallet              @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  videoCall          VideoCall?          @relation(fields: [videoCallId], references: [id], onDelete: Restrict)
+  captureTransaction WalletTransaction?  @relation("HoldCaptureTransaction", fields: [captureTransactionId], references: [id], onDelete: Restrict)
+  transactions       WalletTransaction[] @relation("TransactionHold")
+
+  @@index([walletId, status])
+  // Для фонового освобождения просроченных холдов
+  @@index([expiresAt], map: "wallet_holds_active_expiry_idx", where: raw("status = 'active'"))
+  @@map("wallet_holds")
+}
+
+model Payment {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  walletId          String        @map("wallet_id") @db.Uuid
+  provider          String        @db.VarChar(50)
+  /// Уникален в пределах провайдера
+  externalPaymentId String?       @map("external_payment_id") @db.VarChar(255)
+  /// CHECK amount > 0
+  amount            BigInt
+  currency          String        @default("KGS") @db.Char(3)
+  status            PaymentStatus @default(pending)
+  idempotencyKey    String        @unique @map("idempotency_key") @db.VarChar(255)
+  failureReason     String?       @map("failure_reason")
+  providerResponse  Json?         @map("provider_response")
+  paidAt            DateTime?     @map("paid_at") @db.Timestamptz(6)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  wallet       Wallet              @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  transactions WalletTransaction[]
+  refunds      Refund[]
+  receipt      PaymentReceipt?
+
+  @@unique([provider, externalPaymentId])
+  @@index([externalPaymentId])
+  @@index([userId, createdAt])
+  @@map("payments")
+}
+
+model Refund {
+  id                  String       @id @default(uuid(7)) @db.Uuid
+  paymentId           String?      @map("payment_id") @db.Uuid
+  walletTransactionId String?      @unique @map("wallet_transaction_id") @db.Uuid
+  /// CHECK amount > 0
+  amount              BigInt
+  status              RefundStatus @default(pending)
+  reason              String
+  externalRefundId    String?      @map("external_refund_id") @db.VarChar(255)
+  processedById       String?      @map("processed_by") @db.Uuid
+  processedAt         DateTime?    @map("processed_at") @db.Timestamptz(6)
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment           Payment?           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  walletTransaction WalletTransaction? @relation(fields: [walletTransactionId], references: [id], onDelete: Restrict)
+  processedBy       User?              @relation(fields: [processedById], references: [id], onDelete: SetNull)
+
+  @@index([paymentId])
+  @@map("refunds")
+}
+
+/// Чек (фискальные данные).
+model PaymentReceipt {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  paymentId     String   @unique @map("payment_id") @db.Uuid
+  receiptNumber String   @unique @map("receipt_number") @db.VarChar(100)
+  fiscalData    Json?    @map("fiscal_data")
+  storageKey    String?  @map("storage_key") @db.VarChar(500)
+  issuedAt      DateTime @default(now()) @map("issued_at") @db.Timestamptz(6)
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@map("payment_receipts")
+}
+
+/// Один внешний event ID обрабатывается только один раз.
+model WebhookEvent {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  /// Платёжный провайдер или 'livekit'
+  provider        String        @db.VarChar(50)
+  externalEventId String        @map("external_event_id") @db.VarChar(255)
+  eventType       String        @map("event_type") @db.VarChar(100)
+  payload         Json
+  signatureValid  Boolean       @map("signature_valid")
+  status          WebhookStatus @default(received)
+  errorMessage    String?       @map("error_message")
+  receivedAt      DateTime      @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt     DateTime?     @map("processed_at") @db.Timestamptz(6)
+
+  @@unique([provider, externalEventId])
+  @@index([status, receivedAt])
+  @@map("webhook_events")
+}

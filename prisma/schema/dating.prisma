@@ -1,0 +1,135 @@
+// =====================================================================
+//  Модуль 3. Знакомства
+//  profile_likes → matches → chats; favorites; hidden_profiles;
+//  user_blocks; daily_recommendations
+// =====================================================================
+
+/// Одна запись на направление A→B. Повторная симпатия после отказа не создаёт
+/// новую строку — защита от преследования через cooldown_until.
+model ProfileLike {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  senderUserId   String     @map("sender_user_id") @db.Uuid
+  receiverUserId String     @map("receiver_user_id") @db.Uuid
+  status         LikeStatus @default(pending)
+  respondedAt    DateTime?  @map("responded_at") @db.Timestamptz(6)
+  /// like_expiration_days из system_settings
+  expiresAt      DateTime?  @map("expires_at") @db.Timestamptz(6)
+  /// После отказа — нельзя повторно отправить симпатию до этой даты
+  cooldownUntil  DateTime?  @map("cooldown_until") @db.Timestamptz(6)
+  attemptsCount  Int        @default(1) @map("attempts_count") @db.SmallInt
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sender   User @relation("LikeSender", fields: [senderUserId], references: [id], onDelete: Cascade)
+  receiver User @relation("LikeReceiver", fields: [receiverUserId], references: [id], onDelete: Cascade)
+
+  // CHECK sender_user_id <> receiver_user_id — в SQL
+  @@unique([senderUserId, receiverUserId])
+  @@index([senderUserId, receiverUserId, status])
+  @@index([receiverUserId, status, createdAt])
+  @@map("profile_likes")
+}
+
+/// Пара хранится упорядоченно: user_one_id < user_two_id (CHECK в SQL),
+/// поэтому UNIQUE(user_one_id, user_two_id) гарантирует одну пару на двоих.
+model Match {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  userOneId   String      @map("user_one_id") @db.Uuid
+  userTwoId   String      @map("user_two_id") @db.Uuid
+  status      MatchStatus @default(active)
+  matchedAt   DateTime    @default(now()) @map("matched_at") @db.Timestamptz(6)
+  closedAt    DateTime?   @map("closed_at") @db.Timestamptz(6)
+  closedById  String?     @map("closed_by") @db.Uuid
+  closeReason String?     @map("close_reason") @db.VarChar(100)
+  /// Повторное знакомство по взаимному согласию
+  reopenedAt  DateTime?   @map("reopened_at") @db.Timestamptz(6)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  userOne  User  @relation("MatchUserOne", fields: [userOneId], references: [id], onDelete: Cascade)
+  userTwo  User  @relation("MatchUserTwo", fields: [userTwoId], references: [id], onDelete: Cascade)
+  closedBy User? @relation("MatchClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+
+  chat          Chat?
+  videoCalls    VideoCall[]
+  waliApprovals WaliApprovalRequest[]
+
+  @@unique([userOneId, userTwoId])
+  @@index([userOneId, userTwoId, status])
+  @@index([userTwoId, status])
+  @@map("matches")
+}
+
+model Favorite {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  targetUserId String   @map("target_user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   User @relation("FavoriteOwner", fields: [userId], references: [id], onDelete: Cascade)
+  target User @relation("FavoriteTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetUserId])
+  @@map("favorites")
+}
+
+model HiddenProfile {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  targetUserId String   @map("target_user_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   User @relation("HiddenOwner", fields: [userId], references: [id], onDelete: Cascade)
+  target User @relation("HiddenTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, targetUserId])
+  @@map("hidden_profiles")
+}
+
+model UserBlock {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  blockerUserId String   @map("blocker_user_id") @db.Uuid
+  blockedUserId String   @map("blocked_user_id") @db.Uuid
+  reason        String?  @db.VarChar(255)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  blocker User @relation("BlockBlocker", fields: [blockerUserId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockBlocked", fields: [blockedUserId], references: [id], onDelete: Cascade)
+
+  // CHECK blocker <> blocked — в SQL
+  @@unique([blockerUserId, blockedUserId])
+  @@index([blockedUserId])
+  @@map("user_blocks")
+}
+
+/// «Кандидаты дня» — подборка на дату (по Asia/Bishkek).
+model DailyRecommendation {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  userId             String   @map("user_id") @db.Uuid
+  recommendationDate DateTime @map("recommendation_date") @db.Date
+  algorithmVersion   String?  @map("algorithm_version") @db.VarChar(30)
+  generatedAt        DateTime @default(now()) @map("generated_at") @db.Timestamptz(6)
+
+  user  User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items DailyRecommendationItem[]
+
+  @@unique([userId, recommendationDate])
+  @@map("daily_recommendations")
+}
+
+model DailyRecommendationItem {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  recommendationId   String    @map("recommendation_id") @db.Uuid
+  candidateUserId    String    @map("candidate_user_id") @db.Uuid
+  position           Int       @db.SmallInt
+  compatibilityScore Decimal?  @map("compatibility_score") @db.Decimal(5, 2)
+  viewedAt           DateTime? @map("viewed_at") @db.Timestamptz(6)
+
+  recommendation DailyRecommendation @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+  candidate      User                @relation(fields: [candidateUserId], references: [id], onDelete: Cascade)
+
+  // Одна позиция и один кандидат не повторяются в одной подборке
+  @@unique([recommendationId, position])
+  @@unique([recommendationId, candidateUserId])
+  @@map("daily_recommendation_items")
+}

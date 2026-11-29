@@ -1,0 +1,111 @@
+// =====================================================================
+//  Модуль 15. Технические таблицы и надёжность (таблицы 120–125)
+// =====================================================================
+
+/// 120. Transactional outbox: событие пишется в одной транзакции с бизнес-
+/// данными (например, match + событие), фоновый воркер доставляет его.
+model OutboxEvent {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  eventType     String       @map("event_type") @db.VarChar(100)
+  aggregateType String       @map("aggregate_type") @db.VarChar(50)
+  aggregateId   String       @map("aggregate_id") @db.Uuid
+  payload       Json
+  status        OutboxStatus @default(pending)
+  attemptsCount Int          @default(0) @map("attempts_count") @db.SmallInt
+  nextAttemptAt DateTime     @default(now()) @map("next_attempt_at") @db.Timestamptz(6)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  processedAt   DateTime?    @map("processed_at") @db.Timestamptz(6)
+
+  // Воркер: WHERE status='pending' AND next_attempt_at <= now() FOR UPDATE SKIP LOCKED
+  @@index([nextAttemptAt], map: "outbox_events_pending_idx", where: raw("status = 'pending'"))
+  @@index([aggregateType, aggregateId])
+  @@map("outbox_events")
+}
+
+/// 121. История важных фоновых задач (сами очереди — Redis + BullMQ).
+model BackgroundJob {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  jobType       String    @map("job_type") @db.VarChar(100)
+  entityId      String?   @map("entity_id") @db.Uuid
+  status        JobStatus @default(pending)
+  attemptsCount Int       @default(0) @map("attempts_count") @db.SmallInt
+  errorMessage  String?   @map("error_message")
+  scheduledAt   DateTime  @default(now()) @map("scheduled_at") @db.Timestamptz(6)
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([status, scheduledAt])
+  @@index([jobType, entityId])
+  @@map("background_jobs")
+}
+
+/// 122. Значимые события rate limit (краткосрочные счётчики — в Redis).
+model RateLimitEvent {
+  id         String          @id @default(uuid(7)) @db.Uuid
+  userId     String?         @map("user_id") @db.Uuid
+  ipAddress  String?         @map("ip_address") @db.Inet
+  actionType RateLimitAction @map("action_type")
+  isBlocked  Boolean         @default(false) @map("is_blocked")
+  occurredAt DateTime        @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, occurredAt])
+  @@index([ipAddress, occurredAt])
+  @@map("rate_limit_events")
+}
+
+/// 123. Запросы на удаление аккаунта (30 дней на отмену).
+model DataDeletionRequest {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  userId      String                @map("user_id") @db.Uuid
+  status      DeletionRequestStatus @default(pending)
+  requestedAt DateTime              @default(now()) @map("requested_at") @db.Timestamptz(6)
+  scheduledAt DateTime              @map("scheduled_at") @db.Timestamptz(6)
+  cancelledAt DateTime?             @map("cancelled_at") @db.Timestamptz(6)
+  completedAt DateTime?             @map("completed_at") @db.Timestamptz(6)
+  reason      String?
+
+  // Restrict: факт выполнения удаления сохраняется, user анонимизируется
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  // Не более одного активного запроса на пользователя
+  @@unique([userId], map: "data_deletion_requests_active_key", where: raw("status = 'pending' OR status = 'processing'"))
+  @@index([scheduledAt], map: "data_deletion_requests_due_idx", where: raw("status = 'pending'"))
+  @@map("data_deletion_requests")
+}
+
+/// 124. Сроки хранения данных.
+model DataRetentionPolicy {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  /// messages, verification_files, audit_logs, rate_limit_events, ...
+  entityType       String           @unique @map("entity_type") @db.VarChar(50)
+  retentionDays    Int              @map("retention_days")
+  deletionStrategy DeletionStrategy @map("deletion_strategy")
+  isActive         Boolean          @default(true) @map("is_active")
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("data_retention_policies")
+}
+
+/// 125. Идемпотентность: пополнения, списания, возвраты, создание звонков.
+/// Ключ уникален в пределах пользователя — чужой ключ не может
+/// «перехватить» сохранённый ответ другого пользователя.
+model IdempotencyRecord {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  idempotencyKey String   @map("idempotency_key") @db.VarChar(255)
+  userId         String   @map("user_id") @db.Uuid
+  operationType  String   @map("operation_type") @db.VarChar(100)
+  /// SHA-256 тела запроса: тот же ключ с другим телом → 422
+  requestHash    String   @map("request_hash") @db.VarChar(64)
+  responseStatus Int?     @map("response_status") @db.SmallInt
+  responseData   Json?    @map("response_data")
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, idempotencyKey])
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}

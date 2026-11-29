@@ -1,0 +1,67 @@
+import type { Metadata, Viewport } from "next";
+import { Inter, Manrope } from "next/font/google";
+import { notFound } from "next/navigation";
+import { getDictionary } from "@/lib/i18n/dictionaries";
+import { hasLocale, htmlLang, locales, ogLocale } from "@/lib/i18n/config";
+import "../globals.css";
+
+// cyrillic-ext обязателен: в нём кыргызские ң, ө, ү
+const manrope = Manrope({
+  subsets: ["cyrillic", "cyrillic-ext", "latin"],
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["cyrillic", "cyrillic-ext", "latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+export function generateStaticParams() {
+  return locales.map((lang) => ({ lang }));
+}
+
+export const viewport: Viewport = {
+  themeColor: "#EC6A9C",
+};
+
+export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Promise<Metadata> {
+  const { lang } = await params;
+  if (!hasLocale(lang)) return {};
+  const dict = await getDictionary(lang);
+
+  return {
+    metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+    title: dict.meta.title,
+    description: dict.meta.description,
+    alternates: {
+      canonical: `/${lang}`,
+      languages: {
+        ru: "/ru",
+        ky: "/kg",
+        "x-default": "/ru",
+      },
+    },
+    openGraph: {
+      type: "website",
+      siteName: "Nasip",
+      title: dict.meta.title,
+      description: dict.meta.description,
+      locale: ogLocale[lang],
+      alternateLocale: locales.filter((l) => l !== lang).map((l) => ogLocale[l]),
+      url: `/${lang}`,
+    },
+  };
+}
+
+export default async function LangLayout({ children, params }: LayoutProps<"/[lang]">) {
+  const { lang } = await params;
+  if (!hasLocale(lang)) notFound();
+
+  return (
+    <html lang={htmlLang[lang]} className={`${manrope.variable} ${inter.variable}`}>
+      <body className="min-h-screen">{children}</body>
+    </html>
+  );
+}

@@ -1,0 +1,87 @@
+// =====================================================================
+//  Модуль 13. Статистика, аналитика и аудит (таблицы 113–116)
+//  Агрегаты считаются фоновыми задачами, а не по рабочим таблицам.
+// =====================================================================
+
+/// 113. Ежедневная статистика платформы.
+model DailyPlatformStatistic {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  statisticDate         DateTime @unique @map("statistic_date") @db.Date
+  registrationsCount    Int      @default(0) @map("registrations_count")
+  activeUsersCount      Int      @default(0) @map("active_users_count")
+  approvedProfilesCount Int      @default(0) @map("approved_profiles_count")
+  likesCount            Int      @default(0) @map("likes_count")
+  matchesCount          Int      @default(0) @map("matches_count")
+  callsCount            Int      @default(0) @map("calls_count")
+  messagesCount         Int      @default(0) @map("messages_count")
+  marriagesCount        Int      @default(0) @map("marriages_count")
+  /// В тыйынах
+  revenueAmount         BigInt   @default(0) @map("revenue_amount")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("daily_platform_statistics")
+}
+
+/// 114. Статистика по полу/регионам/национальностям.
+/// Малые группы (< public_stats_minimum_count) не показываются публично.
+model DailyDemographicStatistic {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  statisticDate         DateTime @map("statistic_date") @db.Date
+  genderId              Int      @map("gender_id") @db.SmallInt
+  regionId              String   @map("region_id") @db.Uuid
+  nationalityId         String   @map("nationality_id") @db.Uuid
+  usersCount            Int      @default(0) @map("users_count")
+  approvedProfilesCount Int      @default(0) @map("approved_profiles_count")
+
+  gender      Gender      @relation(fields: [genderId], references: [id])
+  region      Region      @relation(fields: [regionId], references: [id])
+  nationality Nationality @relation(fields: [nationalityId], references: [id])
+
+  @@unique([statisticDate, genderId, regionId, nationalityId])
+  @@map("daily_demographic_statistics")
+}
+
+/// 115. Статистика AI-модерации.
+model AiModerationStatistic {
+  id                 String                  @id @default(uuid(7)) @db.Uuid
+  statisticDate      DateTime                @map("statistic_date") @db.Date
+  contentType        AiModerationContentType @map("content_type")
+  totalChecks        Int                     @default(0) @map("total_checks")
+  violationsDetected Int                     @default(0) @map("violations_detected")
+  falsePositives     Int                     @default(0) @map("false_positives")
+  humanReviews       Int                     @default(0) @map("human_reviews")
+  avgProcessingMs    Int                     @default(0) @map("avg_processing_ms")
+
+  @@unique([statisticDate, contentType])
+  @@map("ai_moderation_statistics")
+}
+
+/// 116. Журнал действий. Только INSERT: UPDATE/DELETE запрещены триггером
+/// и правами роли БД. prev_hash/row_hash — цепочка контрольных хешей.
+model AuditLog {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  actorRole   String?  @map("actor_role") @db.VarChar(50)
+  /// profile.approve, photo.reject, user.block, setting.update,
+  /// wallet.refund, role.grant, wali.revoke, ...
+  action      String   @db.VarChar(100)
+  entityType  String   @map("entity_type") @db.VarChar(50)
+  entityId    String?  @map("entity_id") @db.Uuid
+  oldValues   Json?    @map("old_values")
+  newValues   Json?    @map("new_values")
+  reason      String?
+  ipAddress   String?  @map("ip_address") @db.Inet
+  userAgent   String?  @map("user_agent")
+  prevHash    String?  @map("prev_hash") @db.VarChar(64)
+  rowHash     String?  @map("row_hash") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // NoAction: журнал неизменяем, поэтому SET NULL невозможен — пользователей
+  // не удаляют физически, а анонимизируют.
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: NoAction)
+
+  @@index([entityType, entityId])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}

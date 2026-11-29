@@ -1,0 +1,173 @@
+// =====================================================================
+//  Модуль 6. Модерация
+//  user_reports → report_evidence; user_sanctions → user_violations →
+//  moderation_appeals; moderation_queue; moderation_decisions
+// =====================================================================
+
+model UserReport {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  reporterUserId String       @map("reporter_user_id") @db.Uuid
+  reportedUserId String       @map("reported_user_id") @db.Uuid
+  reason         ReportReason
+  description    String?
+  status         ReportStatus @default(open)
+  priority       Priority     @default(normal)
+  /// profile | message | chat | video_call
+  contextType    String?      @map("context_type") @db.VarChar(30)
+  contextId      String?      @map("context_id") @db.Uuid
+  /// Экстренная жалоба во время звонка — звонок завершается немедленно
+  isEmergency    Boolean      @default(false) @map("is_emergency")
+  videoCallId    String?      @map("video_call_id") @db.Uuid
+  assignedToId   String?      @map("assigned_to") @db.Uuid
+  resolution     String?
+  resolvedAt     DateTime?    @map("resolved_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reporter   User       @relation("ReportReporter", fields: [reporterUserId], references: [id])
+  reported   User       @relation("ReportReported", fields: [reportedUserId], references: [id])
+  assignedTo User?      @relation("ReportAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  videoCall  VideoCall? @relation(fields: [videoCallId], references: [id], onDelete: SetNull)
+
+  evidence   ReportEvidence[]
+  sanctions  UserSanction[]
+  violations UserViolation[]
+
+  @@index([status, priority, createdAt])
+  // Для правила report_auto_hide_threshold за report_auto_hide_period_days
+  @@index([reportedUserId, createdAt])
+  @@map("user_reports")
+}
+
+/// Доказательства сохраняются отдельно от сообщений: удаление чата по сроку
+/// хранения не уничтожает доказательства по открытой жалобе.
+model ReportEvidence {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  reportId     String    @map("report_id") @db.Uuid
+  /// message | screenshot | photo | profile_snapshot
+  evidenceType String    @map("evidence_type") @db.VarChar(30)
+  messageId    String?   @map("message_id") @db.Uuid
+  storageKey   String?   @map("storage_key") @db.VarChar(500)
+  snapshot     Json?
+  /// Срок обязательного хранения (legal hold)
+  retainUntil  DateTime? @map("retain_until") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  report  UserReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  message Message?   @relation(fields: [messageId], references: [id], onDelete: SetNull)
+
+  @@index([reportId])
+  @@map("report_evidence")
+}
+
+model UserSanction {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  userId      String       @map("user_id") @db.Uuid
+  type        SanctionType
+  reason      String
+  reportId    String?      @map("report_id") @db.Uuid
+  issuedById  String?      @map("issued_by") @db.Uuid
+  startsAt    DateTime     @default(now()) @map("starts_at") @db.Timestamptz(6)
+  /// NULL — бессрочно
+  endsAt      DateTime?    @map("ends_at") @db.Timestamptz(6)
+  revokedAt   DateTime?    @map("revoked_at") @db.Timestamptz(6)
+  revokedById String?      @map("revoked_by") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User        @relation("SanctionUser", fields: [userId], references: [id])
+  issuedBy  User?       @relation("SanctionIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+  revokedBy User?       @relation("SanctionRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
+  report    UserReport? @relation(fields: [reportId], references: [id], onDelete: SetNull)
+
+  violations UserViolation[]
+  appeals    ModerationAppeal[]
+
+  @@index([userId, endsAt])
+  @@map("user_sanctions")
+}
+
+model UserViolation {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  sanctionId    String?  @map("sanction_id") @db.Uuid
+  reportId      String?  @map("report_id") @db.Uuid
+  violationType String   @map("violation_type") @db.VarChar(50)
+  /// 1..5
+  severity      Int      @default(1) @db.SmallInt
+  /// ai | moderator | system
+  detectedBy    String   @map("detected_by") @db.VarChar(30)
+  entityType    String?  @map("entity_type") @db.VarChar(50)
+  entityId      String?  @map("entity_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user     User               @relation(fields: [userId], references: [id])
+  sanction UserSanction?      @relation(fields: [sanctionId], references: [id], onDelete: SetNull)
+  report   UserReport?        @relation(fields: [reportId], references: [id], onDelete: SetNull)
+  appeals  ModerationAppeal[]
+
+  @@index([userId, createdAt])
+  @@map("user_violations")
+}
+
+model ModerationAppeal {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  userId       String       @map("user_id") @db.Uuid
+  sanctionId   String?      @map("sanction_id") @db.Uuid
+  violationId  String?      @map("violation_id") @db.Uuid
+  text         String
+  status       AppealStatus @default(pending)
+  reviewedById String?      @map("reviewed_by") @db.Uuid
+  decision     String?
+  decidedAt    DateTime?    @map("decided_at") @db.Timestamptz(6)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User           @relation("AppealUser", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User?          @relation("AppealReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  sanction   UserSanction?  @relation(fields: [sanctionId], references: [id], onDelete: SetNull)
+  violation  UserViolation? @relation(fields: [violationId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("moderation_appeals")
+}
+
+model ModerationQueue {
+  id           String                @id @default(uuid(7)) @db.Uuid
+  entityType   ModerationEntityType  @map("entity_type")
+  entityId     String                @map("entity_id") @db.Uuid
+  status       ModerationQueueStatus @default(pending)
+  priority     Priority              @default(normal)
+  /// Причина постановки: ai_flag, report, new_profile, ...
+  source       String?               @db.VarChar(50)
+  assignedToId String?               @map("assigned_to") @db.Uuid
+  lockedAt     DateTime?             @map("locked_at") @db.Timestamptz(6)
+  /// profile_moderation_sla_hours
+  dueAt        DateTime?             @map("due_at") @db.Timestamptz(6)
+  completedAt  DateTime?             @map("completed_at") @db.Timestamptz(6)
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  assignedTo User?                @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  decisions  ModerationDecision[]
+
+  // Один незавершённый элемент очереди на объект
+  @@unique([entityType, entityId], map: "moderation_queue_open_item_key", where: raw("status <> 'completed'"))
+  @@index([status, priority, createdAt])
+  @@map("moderation_queue")
+}
+
+/// Решение всегда имеет автора и время (NOT NULL).
+model ModerationDecision {
+  id          String                   @id @default(uuid(7)) @db.Uuid
+  queueItemId String?                  @map("queue_item_id") @db.Uuid
+  entityType  ModerationEntityType     @map("entity_type")
+  entityId    String                   @map("entity_id") @db.Uuid
+  result      ModerationDecisionResult
+  reason      String?
+  moderatorId String                   @map("moderator_id") @db.Uuid
+  createdAt   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  queueItem ModerationQueue? @relation(fields: [queueItemId], references: [id], onDelete: SetNull)
+  moderator User             @relation(fields: [moderatorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([moderatorId, createdAt])
+  @@map("moderation_decisions")
+}

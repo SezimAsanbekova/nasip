@@ -1,0 +1,109 @@
+// =====================================================================
+//  Справочники и языки.
+//  Языки — отдельная таблица: новый язык (kg, ru, en, ...) добавляется
+//  строкой, без изменения схемы БД (требование модуля 12).
+// =====================================================================
+
+model Language {
+  code      String  @id @db.VarChar(5) // 'kg', 'ru'
+  name      String  @db.VarChar(100)
+  isActive  Boolean @default(true) @map("is_active")
+  isDefault Boolean @default(false) @map("is_default")
+  sortOrder Int     @default(0) @map("sort_order") @db.SmallInt
+
+  users                    User[]
+  genderTranslations       GenderTranslation[]
+  regionTranslations       RegionTranslation[]
+  nationalityTranslations  NationalityTranslation[]
+  contentPageTranslations  ContentPageTranslation[]
+  faqCategoryTranslations  FaqCategoryTranslation[]
+  faqTranslations          FaqTranslation[]
+  successStoryTranslations SuccessStoryTranslation[]
+
+  // Только один язык по умолчанию
+  @@unique([isDefault], map: "languages_single_default_key", where: raw("is_default"))
+  @@map("languages")
+}
+
+// gender_id в статистике — SMALLINT, поэтому PK здесь SmallInt
+model Gender {
+  id   Int    @id @db.SmallInt // 1 = male, 2 = female
+  code String @unique @db.VarChar(20)
+
+  translations          GenderTranslation[]
+  profiles              Profile[]
+  demographicStatistics DailyDemographicStatistic[]
+
+  @@map("genders")
+}
+
+model GenderTranslation {
+  id           String @id @default(uuid(7)) @db.Uuid
+  genderId     Int    @map("gender_id") @db.SmallInt
+  languageCode String @map("language_code") @db.VarChar(5)
+  name         String @db.VarChar(100)
+
+  gender   Gender   @relation(fields: [genderId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageCode], references: [code])
+
+  @@unique([genderId, languageCode])
+  @@map("gender_translations")
+}
+
+model Region {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  parentId  String? @map("parent_id") @db.Uuid // область → город/район
+  code      String  @unique @db.VarChar(50)
+  isActive  Boolean @default(true) @map("is_active")
+  sortOrder Int     @default(0) @map("sort_order") @db.SmallInt
+
+  parent                Region?                     @relation("RegionHierarchy", fields: [parentId], references: [id])
+  children              Region[]                    @relation("RegionHierarchy")
+  translations          RegionTranslation[]
+  profiles              Profile[]
+  preferredBy           ProfilePreferenceRegion[]
+  demographicStatistics DailyDemographicStatistic[]
+
+  @@index([parentId])
+  @@map("regions")
+}
+
+model RegionTranslation {
+  id           String @id @default(uuid(7)) @db.Uuid
+  regionId     String @map("region_id") @db.Uuid
+  languageCode String @map("language_code") @db.VarChar(5)
+  name         String @db.VarChar(150)
+
+  region   Region   @relation(fields: [regionId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageCode], references: [code])
+
+  @@unique([regionId, languageCode])
+  @@map("region_translations")
+}
+
+model Nationality {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  code      String  @unique @db.VarChar(50)
+  isActive  Boolean @default(true) @map("is_active")
+  sortOrder Int     @default(0) @map("sort_order") @db.SmallInt
+
+  translations          NationalityTranslation[]
+  profiles              Profile[]
+  preferredBy           ProfilePreferenceNationality[]
+  demographicStatistics DailyDemographicStatistic[]
+
+  @@map("nationalities")
+}
+
+model NationalityTranslation {
+  id            String @id @default(uuid(7)) @db.Uuid
+  nationalityId String @map("nationality_id") @db.Uuid
+  languageCode  String @map("language_code") @db.VarChar(5)
+  name          String @db.VarChar(150)
+
+  nationality Nationality @relation(fields: [nationalityId], references: [id], onDelete: Cascade)
+  language    Language    @relation(fields: [languageCode], references: [code])
+
+  @@unique([nationalityId, languageCode])
+  @@map("nationality_translations")
+}

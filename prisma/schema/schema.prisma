@@ -1,0 +1,23 @@
+// =====================================================================
+//  Nasip — исламская платформа знакомств для создания семьи
+//  Prisma schema (PostgreSQL), разбита по модулям в prisma/schema/*.prisma
+//
+//  Общие соглашения:
+//   • PK — UUID v7 (упорядочен по времени → хорошая локальность B-tree индексов).
+//   • Таблицы и колонки в БД — snake_case (@@map / @map), в коде — camelCase.
+//   • Все даты — TIMESTAMPTZ. Деньги — BIGINT в тыйынах (1 сом = 100 тыйын).
+//   • Закрытые наборы статусов — enum; расширяемые справочники (типы
+//     уведомлений, ключи настроек, типы страниц) — VARCHAR.
+//   • CHECK-ограничения, триггеры и защита от изменения аудита — в SQL-миграции
+//     prisma/migrations/*_constraints (Prisma их не описывает).
+// =====================================================================
+
+generator client {
+  provider        = "prisma-client"
+  output          = "../../lib/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}

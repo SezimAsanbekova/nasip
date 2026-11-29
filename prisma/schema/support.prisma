@@ -1,0 +1,61 @@
+// =====================================================================
+//  Модуль 14. Поддержка пользователей (таблицы 117–119)
+// =====================================================================
+
+/// 117. Обращения.
+model SupportTicket {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  userId       String          @map("user_id") @db.Uuid
+  /// Человекочитаемый номер, напр. NS-2026-000123
+  ticketNumber String          @unique @map("ticket_number") @db.VarChar(30)
+  category     SupportCategory
+  subject      String          @db.VarChar(255)
+  status       SupportStatus   @default(open)
+  priority     Priority        @default(normal)
+  assignedToId String?         @map("assigned_to") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  resolvedAt   DateTime?       @map("resolved_at") @db.Timestamptz(6)
+
+  user       User             @relation("TicketUser", fields: [userId], references: [id], onDelete: Cascade)
+  assignedTo User?            @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages   SupportMessage[]
+
+  @@index([status, priority, createdAt])
+  @@index([userId, createdAt])
+  @@index([assignedToId, status])
+  @@map("support_tickets")
+}
+
+/// 118. Переписка. is_internal — заметка команды, пользователю не показывается.
+model SupportMessage {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  ticketId     String   @map("ticket_id") @db.Uuid
+  senderUserId String?  @map("sender_user_id") @db.Uuid
+  message      String
+  isInternal   Boolean  @default(false) @map("is_internal")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ticket      SupportTicket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender      User?               @relation(fields: [senderUserId], references: [id], onDelete: SetNull)
+  attachments SupportAttachment[]
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+/// 119. Вложения (приватное хранилище).
+model SupportAttachment {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  supportMessageId String   @map("support_message_id") @db.Uuid
+  storageKey       String   @map("storage_key") @db.VarChar(500)
+  fileName         String   @map("file_name") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(100)
+  fileSizeBytes    BigInt   @map("file_size_bytes")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  supportMessage SupportMessage @relation(fields: [supportMessageId], references: [id], onDelete: Cascade)
+
+  @@index([supportMessageId])
+  @@map("support_attachments")
+}

@@ -1,0 +1,160 @@
+// =====================================================================
+//  Модуль 12. Локализация и контент сайта (таблицы 103–112)
+//  Переводы ссылаются на languages(code) — новый язык без изменения схемы.
+// =====================================================================
+
+/// 103. Страницы сайта.
+model ContentPage {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  slug        String   @unique @db.VarChar(150)
+  /// about, rules, privacy, terms, faq, ...
+  pageType    String   @map("page_type") @db.VarChar(50)
+  isPublished Boolean  @default(false) @map("is_published")
+  createdById String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy    User?                    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  translations ContentPageTranslation[]
+
+  @@map("content_pages")
+}
+
+/// 104. Переводы страниц + SEO/OG.
+model ContentPageTranslation {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  pageId          String   @map("page_id") @db.Uuid
+  languageCode    String   @map("language_code") @db.VarChar(5)
+  title           String   @db.VarChar(255)
+  content         String
+  metaTitle       String?  @map("meta_title") @db.VarChar(255)
+  metaDescription String?  @map("meta_description")
+  ogTitle         String?  @map("og_title") @db.VarChar(255)
+  ogDescription   String?  @map("og_description")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  page     ContentPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  language Language    @relation(fields: [languageCode], references: [code])
+
+  @@unique([pageId, languageCode])
+  @@map("content_page_translations")
+}
+
+/// 105. Категории FAQ.
+model FaqCategory {
+  id        String  @id @default(uuid(7)) @db.Uuid
+  sortOrder Int     @default(0) @map("sort_order") @db.SmallInt
+  isActive  Boolean @default(true) @map("is_active")
+
+  translations FaqCategoryTranslation[]
+  items        FaqItem[]
+
+  @@map("faq_categories")
+}
+
+/// 106. Переводы категорий FAQ.
+model FaqCategoryTranslation {
+  id           String @id @default(uuid(7)) @db.Uuid
+  categoryId   String @map("category_id") @db.Uuid
+  languageCode String @map("language_code") @db.VarChar(5)
+  name         String @db.VarChar(255)
+
+  category FaqCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  language Language    @relation(fields: [languageCode], references: [code])
+
+  @@unique([categoryId, languageCode])
+  @@map("faq_category_translations")
+}
+
+/// 107. Вопросы FAQ.
+model FaqItem {
+  id         String  @id @default(uuid(7)) @db.Uuid
+  categoryId String  @map("category_id") @db.Uuid
+  sortOrder  Int     @default(0) @map("sort_order") @db.SmallInt
+  isActive   Boolean @default(true) @map("is_active")
+
+  category     FaqCategory      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  translations FaqTranslation[]
+
+  @@index([categoryId, sortOrder])
+  @@map("faq_items")
+}
+
+/// 108. Переводы FAQ.
+model FaqTranslation {
+  id           String @id @default(uuid(7)) @db.Uuid
+  faqItemId    String @map("faq_item_id") @db.Uuid
+  languageCode String @map("language_code") @db.VarChar(5)
+  question     String @db.VarChar(500)
+  answer       String
+
+  faqItem  FaqItem  @relation(fields: [faqItemId], references: [id], onDelete: Cascade)
+  language Language @relation(fields: [languageCode], references: [code])
+
+  @@unique([faqItemId, languageCode])
+  @@map("faq_translations")
+}
+
+/// 109. Истории успешных знакомств.
+/// Публикация только при согласии ОБОИХ участников (проверка в триггере SQL).
+model SuccessStory {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  firstUserId  String?            @map("first_user_id") @db.Uuid
+  secondUserId String?            @map("second_user_id") @db.Uuid
+  isAnonymous  Boolean            @default(true) @map("is_anonymous")
+  status       SuccessStoryStatus @default(pending)
+  /// Дата никаха, необязательно
+  marriageDate DateTime?          @map("marriage_date") @db.Date
+  publishedAt  DateTime?          @map("published_at") @db.Timestamptz(6)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  firstUser    User?                     @relation("StoryFirstUser", fields: [firstUserId], references: [id], onDelete: SetNull)
+  secondUser   User?                     @relation("StorySecondUser", fields: [secondUserId], references: [id], onDelete: SetNull)
+  translations SuccessStoryTranslation[]
+  consents     SuccessStoryConsent[]
+
+  @@index([status, publishedAt])
+  @@map("success_stories")
+}
+
+/// 110. Тексты историй.
+model SuccessStoryTranslation {
+  id           String @id @default(uuid(7)) @db.Uuid
+  storyId      String @map("story_id") @db.Uuid
+  languageCode String @map("language_code") @db.VarChar(5)
+  title        String @db.VarChar(255)
+  storyText    String @map("story_text")
+
+  story    SuccessStory @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  language Language     @relation(fields: [languageCode], references: [code])
+
+  @@unique([storyId, languageCode])
+  @@map("success_story_translations")
+}
+
+/// 111. Согласия на публикацию — отзывные.
+model SuccessStoryConsent {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  storyId      String    @map("story_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  consentGiven Boolean   @default(false) @map("consent_given")
+  consentedAt  DateTime? @map("consented_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  story SuccessStory @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, userId])
+  @@map("success_story_consents")
+}
+
+/// 112. Настройки публичных счётчиков на лендинге.
+model LandingCounterSetting {
+  id               String             @id @default(uuid(7)) @db.Uuid
+  counterCode      LandingCounterCode @unique @map("counter_code")
+  minimumThreshold Int                @default(0) @map("minimum_threshold")
+  isEnabled        Boolean            @default(false) @map("is_enabled")
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("landing_counters_settings")
+}

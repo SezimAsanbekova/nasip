@@ -1,0 +1,110 @@
+// =====================================================================
+//  Модуль 5. Общение
+//  chats → chat_participants; chats → messages → message_receipts;
+//  messages → message_moderation_results
+// =====================================================================
+
+/// matches → chats = 1:1. Чат закрыт (locked), пока не получено одобрение вали.
+model Chat {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  matchId            String     @unique @map("match_id") @db.Uuid
+  status             ChatStatus @default(locked)
+  /// Счётчик для выдачи sequence_number: UPDATE ... RETURNING в транзакции
+  lastSequenceNumber BigInt     @default(0) @map("last_sequence_number")
+  lastMessageAt      DateTime?  @map("last_message_at") @db.Timestamptz(6)
+  openedAt           DateTime?  @map("opened_at") @db.Timestamptz(6)
+  closedAt           DateTime?  @map("closed_at") @db.Timestamptz(6)
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  match        Match             @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  participants ChatParticipant[]
+  messages     Message[]
+
+  @@index([status, lastMessageAt])
+  @@map("chats")
+}
+
+model ChatParticipant {
+  id               String              @id @default(uuid(7)) @db.Uuid
+  chatId           String              @map("chat_id") @db.Uuid
+  userId           String              @map("user_id") @db.Uuid
+  role             ChatParticipantRole @default(member)
+  lastReadSequence BigInt              @default(0) @map("last_read_sequence")
+  mutedUntil       DateTime?           @map("muted_until") @db.Timestamptz(6)
+  joinedAt         DateTime            @default(now()) @map("joined_at") @db.Timestamptz(6)
+  /// Для вали — момент отзыва доступа
+  leftAt           DateTime?           @map("left_at") @db.Timestamptz(6)
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, userId])
+  @@index([userId])
+  @@map("chat_participants")
+}
+
+model Message {
+  id               String                  @id @default(uuid(7)) @db.Uuid
+  chatId           String                  @map("chat_id") @db.Uuid
+  /// NULL — системное сообщение
+  senderUserId     String?                 @map("sender_user_id") @db.Uuid
+  sequenceNumber   BigInt                  @map("sequence_number")
+  /// Идемпотентность отправки с клиента (повтор при обрыве сети)
+  clientMessageId  String?                 @map("client_message_id") @db.Uuid
+  type             MessageType             @default(text)
+  /// Максимум 1000 символов (message_max_length; жёсткий CHECK в SQL)
+  body             String                  @db.VarChar(1000)
+  /// Хеш нормализованного текста — выявление массовой рассылки
+  bodyHash         String?                 @map("body_hash") @db.VarChar(64)
+  moderationStatus ContentModerationStatus @default(pending) @map("moderation_status")
+  editedAt         DateTime?               @map("edited_at") @db.Timestamptz(6)
+  deletedAt        DateTime?               @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  chat              Chat                      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender            User?                     @relation(fields: [senderUserId], references: [id], onDelete: SetNull)
+  receipts          MessageReceipt[]
+  moderationResults MessageModerationResult[]
+  reportEvidence    ReportEvidence[]
+
+  @@unique([chatId, sequenceNumber])
+  @@unique([senderUserId, clientMessageId])
+  @@index([bodyHash, createdAt])
+  @@index([senderUserId, createdAt])
+  @@map("messages")
+}
+
+model MessageReceipt {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  messageId   String    @map("message_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  deliveredAt DateTime? @map("delivered_at") @db.Timestamptz(6)
+  readAt      DateTime? @map("read_at") @db.Timestamptz(6)
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+  @@map("message_receipts")
+}
+
+model MessageModerationResult {
+  id              String                  @id @default(uuid(7)) @db.Uuid
+  messageId       String                  @map("message_id") @db.Uuid
+  /// 'ai:<model>' или 'human'
+  source          String                  @db.VarChar(100)
+  verdict         ContentModerationStatus
+  categories      Json?
+  score           Decimal?                @db.Decimal(5, 4)
+  processingMs    Int?                    @map("processing_ms")
+  isFalsePositive Boolean?                @map("is_false_positive")
+  reviewedById    String?                 @map("reviewed_by") @db.Uuid
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  message    Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  reviewedBy User?   @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([messageId])
+  @@index([verdict, createdAt])
+  @@map("message_moderation_results")
+}

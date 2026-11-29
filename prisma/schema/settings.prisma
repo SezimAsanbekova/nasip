@@ -1,0 +1,60 @@
+// =====================================================================
+//  Модуль 11. Настройки и бизнес-правила (таблицы 100–102)
+//  Изменяются администратором без выпуска новой версии приложения.
+// =====================================================================
+
+/// 100. Глобальные настройки.
+/// Ключи: minimum_age, daily_likes_limit, daily_video_calls_limit,
+/// video_call_duration_seconds, video_call_price, video_call_wait_seconds,
+/// video_call_reconnect_seconds, message_max_length, message_rate_limit,
+/// like_expiration_days, chat_history_retention_months,
+/// profile_moderation_sla_hours, report_auto_hide_threshold,
+/// report_auto_hide_period_days, public_stats_minimum_count
+model SystemSetting {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  settingKey   String           @unique @map("setting_key") @db.VarChar(150)
+  settingValue Json             @map("setting_value")
+  valueType    SettingValueType @map("value_type")
+  description  String?
+  updatedById  String?          @map("updated_by") @db.Uuid
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User?                  @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+  history   SystemSettingHistory[]
+
+  @@map("system_settings")
+}
+
+/// 101. История изменений настроек.
+model SystemSettingHistory {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  settingId    String   @map("setting_id") @db.Uuid
+  oldValue     Json?    @map("old_value")
+  newValue     Json     @map("new_value")
+  changedById  String?  @map("changed_by") @db.Uuid
+  changeReason String?  @map("change_reason")
+  changedAt    DateTime @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  setting   SystemSetting @relation(fields: [settingId], references: [id], onDelete: Cascade)
+  changedBy User?         @relation(fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([settingId, changedAt])
+  @@map("system_setting_history")
+}
+
+/// 102. Feature flags: daily_candidates, telegram, video_calls,
+/// document_verification, wallet_top_up, ...
+model FeatureFlag {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  featureKey    String   @unique @map("feature_key") @db.VarChar(100)
+  name          String   @db.VarChar(150)
+  isEnabled     Boolean  @default(false) @map("is_enabled")
+  /// Например: { "rolloutPercent": 10, "allowedRoles": ["admin"] }
+  configuration Json     @default("{}")
+  updatedById   String?  @map("updated_by") @db.Uuid
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("feature_flags")
+}

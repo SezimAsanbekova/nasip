@@ -1,0 +1,181 @@
+// =====================================================================
+//  Модуль 2. Анкета
+//  profiles → profile_preferences → profile_versions;
+//  profiles → profile_photos → photo_moderation_results;
+//  profiles → profile_privacy_settings
+// =====================================================================
+
+model Profile {
+  id                String                  @id @default(uuid(7)) @db.Uuid
+  userId            String                  @unique @map("user_id") @db.Uuid
+  genderId          Int                     @map("gender_id") @db.SmallInt
+  firstName         String                  @map("first_name") @db.VarChar(100)
+  regionId          String?                 @map("region_id") @db.Uuid
+  nationalityId     String?                 @map("nationality_id") @db.Uuid
+  maritalStatus     MaritalStatus           @default(never_married) @map("marital_status")
+  childrenCount     Int                     @default(0) @map("children_count") @db.SmallInt
+  /// CHECK 120..250 (SQL-миграция)
+  heightCm          Int?                    @map("height_cm") @db.SmallInt
+  /// CHECK > 0
+  weightKg          Int?                    @map("weight_kg") @db.SmallInt
+  education         String?                 @db.VarChar(100)
+  occupation        String?                 @db.VarChar(150)
+  religiousPractice String?                 @map("religious_practice") @db.VarChar(50)
+  aboutMe           String?                 @map("about_me")
+  readyToRelocate   Boolean                 @default(false) @map("ready_to_relocate")
+  /// CHECK 0..100
+  completionPercent Int                     @default(0) @map("completion_percent") @db.SmallInt
+  moderationStatus  ProfileModerationStatus @default(draft) @map("moderation_status")
+  /// Скрывается сразу при запросе удаления, бане, по желанию пользователя.
+  isSearchable      Boolean                 @default(false) @map("is_searchable")
+  isVerified        Boolean                 @default(false) @map("is_verified")
+  hasPhoto          Boolean                 @default(false) @map("has_photo")
+  currentVersion    Int                     @default(0) @map("current_version")
+  approvedAt        DateTime?               @map("approved_at") @db.Timestamptz(6)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gender      Gender       @relation(fields: [genderId], references: [id])
+  region      Region?      @relation(fields: [regionId], references: [id])
+  nationality Nationality? @relation(fields: [nationalityId], references: [id])
+
+  preferences     ProfilePreference?
+  privacySettings ProfilePrivacySettings?
+  versions        ProfileVersion[]
+  photos          ProfilePhoto[]
+
+  @@index([genderId, moderationStatus, isSearchable])
+  @@index([regionId, nationalityId])
+  // Частичный индекс под основной поиск: только видимые одобренные анкеты
+  @@index([genderId, regionId], map: "profiles_search_idx", where: raw("is_searchable AND moderation_status = 'approved'"))
+  @@map("profiles")
+}
+
+model ProfilePreference {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  profileId       String          @unique @map("profile_id") @db.Uuid
+  /// CHECK min_age <= max_age, min_age >= 18
+  minAge          Int             @default(18) @map("min_age") @db.SmallInt
+  maxAge          Int             @default(60) @map("max_age") @db.SmallInt
+  minHeightCm     Int?            @map("min_height_cm") @db.SmallInt
+  maxHeightCm     Int?            @map("max_height_cm") @db.SmallInt
+  maritalStatuses MaritalStatus[] @map("marital_statuses")
+  acceptsChildren Boolean?        @map("accepts_children")
+  requireVerified Boolean         @default(false) @map("require_verified")
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile       Profile                        @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  regions       ProfilePreferenceRegion[]
+  nationalities ProfilePreferenceNationality[]
+
+  @@map("profile_preferences")
+}
+
+model ProfilePreferenceRegion {
+  preferenceId String @map("preference_id") @db.Uuid
+  regionId     String @map("region_id") @db.Uuid
+
+  preference ProfilePreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+  region     Region            @relation(fields: [regionId], references: [id], onDelete: Cascade)
+
+  @@id([preferenceId, regionId])
+  @@map("profile_preference_regions")
+}
+
+model ProfilePreferenceNationality {
+  preferenceId  String @map("preference_id") @db.Uuid
+  nationalityId String @map("nationality_id") @db.Uuid
+
+  preference  ProfilePreference @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+  nationality Nationality       @relation(fields: [nationalityId], references: [id], onDelete: Cascade)
+
+  @@id([preferenceId, nationalityId])
+  @@map("profile_preference_nationalities")
+}
+
+/// Снимок анкеты, отправленной на модерацию. Одобренная версия → в profiles.
+model ProfileVersion {
+  id               String                  @id @default(uuid(7)) @db.Uuid
+  profileId        String                  @map("profile_id") @db.Uuid
+  versionNumber    Int                     @map("version_number")
+  snapshot         Json
+  moderationStatus ProfileModerationStatus @default(pending) @map("moderation_status")
+  submittedAt      DateTime                @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  reviewedById     String?                 @map("reviewed_by") @db.Uuid
+  reviewedAt       DateTime?               @map("reviewed_at") @db.Timestamptz(6)
+  rejectionReason  String?                 @map("rejection_reason")
+
+  profile    Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  reviewedBy User?   @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@unique([profileId, versionNumber])
+  @@index([moderationStatus, submittedAt])
+  @@map("profile_versions")
+}
+
+model ProfilePhoto {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  profileId         String          @map("profile_id") @db.Uuid
+  /// Приватное S3-хранилище; отдаётся только через подписанные URL.
+  storageKey        String          @map("storage_key") @db.VarChar(500)
+  blurredStorageKey String?         @map("blurred_storage_key") @db.VarChar(500)
+  width             Int?
+  height            Int?
+  sortOrder         Int             @default(0) @map("sort_order") @db.SmallInt
+  isPrimary         Boolean         @default(false) @map("is_primary")
+  status            PhotoStatus     @default(pending)
+  visibility        PhotoVisibility @default(blurred)
+  /// SHA-256 файла — точные дубликаты (антифейк)
+  contentHash       String          @map("content_hash") @db.VarChar(64)
+  /// pHash — похожие фото у разных анкет
+  perceptualHash    String?         @map("perceptual_hash") @db.VarChar(64)
+  deletedAt         DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  profile           Profile                 @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  moderationResults PhotoModerationResult[]
+
+  // Только одна главная фотография среди не удалённых.
+  // «Максимум 5 активных фото» — триггер в SQL-миграции.
+  @@unique([profileId], map: "profile_photos_single_primary_key", where: raw("is_primary AND deleted_at IS NULL"))
+  @@index([profileId, sortOrder])
+  @@index([contentHash])
+  @@index([perceptualHash])
+  @@map("profile_photos")
+}
+
+model PhotoModerationResult {
+  id           String                  @id @default(uuid(7)) @db.Uuid
+  photoId      String                  @map("photo_id") @db.Uuid
+  /// 'ai:<model>' или 'human'
+  source       String                  @db.VarChar(100)
+  verdict      ContentModerationStatus
+  labels       Json?
+  score        Decimal?                @db.Decimal(5, 4)
+  moderatorId  String?                 @map("moderator_id") @db.Uuid
+  processingMs Int?                    @map("processing_ms")
+  createdAt    DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  photo     ProfilePhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  moderator User?        @relation(fields: [moderatorId], references: [id], onDelete: SetNull)
+
+  @@index([photoId])
+  @@map("photo_moderation_results")
+}
+
+model ProfilePrivacySettings {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  profileId           String          @unique @map("profile_id") @db.Uuid
+  /// Для женщин — blurred по умолчанию (если утверждено продуктом), для мужчин — настраивается.
+  photoVisibility     PhotoVisibility @default(blurred) @map("photo_visibility")
+  showOnlineStatus    Boolean         @default(true) @map("show_online_status")
+  showLastSeen        Boolean         @default(true) @map("show_last_seen")
+  showRegion          Boolean         @default(true) @map("show_region")
+  onlyVerifiedCanLike Boolean         @default(false) @map("only_verified_can_like")
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("profile_privacy_settings")
+}

@@ -1,0 +1,399 @@
+// =====================================================================
+//  ENUM-ы. Значения в БД — snake_case (как в ТЗ).
+// =====================================================================
+
+// ---------- Аккаунт ----------
+
+enum UserStatus {
+  pending_verification
+  active
+  suspended
+  banned
+  deletion_pending // запрошено удаление, идёт 30-дневный период отмены
+  deleted // персональные данные удалены/анонимизированы
+}
+
+enum RoleCode {
+  user
+  wali
+  moderator
+  support
+  admin
+  super_admin
+}
+
+enum ConsentType {
+  terms_of_service
+  privacy_policy
+  personal_data_processing
+  photo_processing
+  ai_moderation
+  document_verification
+  marketing
+}
+
+enum VerificationType {
+  phone
+  email
+  selfie
+  document
+}
+
+enum VerificationStatus {
+  pending
+  approved
+  rejected
+  expired
+}
+
+// ---------- Анкета ----------
+
+enum ProfileModerationStatus {
+  draft
+  pending
+  approved
+  rejected
+  changes_requested
+}
+
+enum MaritalStatus {
+  never_married
+  divorced
+  widowed
+  married // допуск — открытый вопрос ТЗ, по умолчанию запрещён бизнес-логикой
+}
+
+enum PhotoStatus {
+  pending
+  approved
+  rejected
+}
+
+enum PhotoVisibility {
+  public
+  blurred // размыто до взаимной симпатии / одобрения
+  matches_only
+  hidden
+}
+
+// ---------- Знакомства ----------
+
+enum LikeStatus {
+  pending
+  accepted // взаимная симпатия
+  declined
+  expired
+  withdrawn
+}
+
+enum MatchStatus {
+  pending_wali // ждём одобрения вали — чат закрыт
+  active
+  closed
+  blocked
+}
+
+// ---------- Семья / вали ----------
+
+enum WaliInvitationStatus {
+  pending
+  accepted
+  declined
+  expired
+  revoked
+}
+
+enum WaliRelationshipStatus {
+  active
+  suspended
+  revoked
+}
+
+enum WaliPermissionCode {
+  view_matches
+  view_chat
+  approve_chat
+  approve_video_call
+  approve_contact_exchange
+  join_video_call
+}
+
+enum WaliApprovalType {
+  chat_open
+  video_call
+  contact_exchange
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  rejected
+  expired
+  cancelled
+}
+
+// ---------- Общение ----------
+
+enum ChatStatus {
+  locked // создан, но ждёт одобрения вали
+  open
+  closed
+  archived
+}
+
+enum ChatParticipantRole {
+  member
+  wali_observer
+}
+
+enum MessageType {
+  text
+  system
+}
+
+enum ContentModerationStatus {
+  pending
+  approved
+  flagged
+  blocked
+}
+
+// ---------- Модерация ----------
+
+enum ReportStatus {
+  open
+  in_review
+  resolved
+  dismissed
+}
+
+enum ReportReason {
+  fake_profile
+  harassment
+  inappropriate_content
+  scam
+  married_person
+  underage
+  offensive_language
+  other
+}
+
+enum Priority {
+  low
+  normal
+  high
+  urgent
+}
+
+enum SanctionType {
+  warning
+  chat_restriction
+  call_restriction
+  temporary_ban
+  permanent_ban
+}
+
+enum AppealStatus {
+  pending
+  approved
+  rejected
+}
+
+enum ModerationEntityType {
+  profile
+  photo
+  message
+  report
+  verification
+  success_story
+}
+
+enum ModerationQueueStatus {
+  pending
+  in_progress
+  completed
+}
+
+enum ModerationDecisionResult {
+  approved
+  rejected
+  changes_requested
+  escalated
+}
+
+// ---------- Видеозвонки ----------
+
+enum VideoCallStatus {
+  initiated
+  ringing
+  connected
+  completed
+  missed
+  declined
+  cancelled
+  failed
+}
+
+enum CallEndReason {
+  completed
+  timeout
+  declined
+  cancelled
+  network_error
+  duration_limit
+  emergency_report // экстренная жалоба во время звонка
+  moderation
+}
+
+// ---------- Финансы ----------
+
+enum WalletTransactionType {
+  top_up
+  call_charge
+  refund
+  adjustment
+}
+
+enum TransactionStatus {
+  pending
+  completed
+  failed
+  reversed
+}
+
+enum LedgerDirection {
+  debit
+  credit
+}
+
+enum HoldStatus {
+  active
+  captured // списан после подтверждённого соединения
+  released // возвращён (нет ответа / отказ)
+  expired
+}
+
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+  cancelled
+  refunded
+  partially_refunded
+}
+
+enum RefundStatus {
+  pending
+  succeeded
+  failed
+}
+
+enum WebhookStatus {
+  received
+  processed
+  failed
+  ignored
+}
+
+// ---------- Модуль 10. Уведомления ----------
+
+enum NotificationChannel {
+  in_app
+  email
+  push
+  telegram
+}
+
+enum DeliveryStatus {
+  pending
+  sent
+  delivered
+  failed
+}
+
+// ---------- Модуль 11. Настройки ----------
+
+enum SettingValueType {
+  integer
+  boolean
+  string
+  json
+}
+
+// ---------- Модуль 12. Контент ----------
+
+enum SuccessStoryStatus {
+  pending
+  approved
+  published
+  rejected
+}
+
+enum LandingCounterCode {
+  users
+  matches
+  marriages
+}
+
+// ---------- Модуль 13. Аналитика ----------
+
+enum AiModerationContentType {
+  message
+  profile
+  photo
+}
+
+// ---------- Модуль 14. Поддержка ----------
+
+enum SupportCategory {
+  account
+  payment
+  verification
+  moderation
+  technical
+}
+
+enum SupportStatus {
+  open
+  in_progress
+  waiting_user
+  resolved
+  closed
+}
+
+// ---------- Модуль 15. Технические ----------
+
+enum OutboxStatus {
+  pending
+  processing
+  completed
+  failed
+}
+
+enum JobStatus {
+  pending
+  running
+  completed
+  failed
+}
+
+enum RateLimitAction {
+  login
+  message
+  like
+  call
+  registration
+}
+
+enum DeletionRequestStatus {
+  pending
+  cancelled
+  processing
+  completed
+}
+
+enum DeletionStrategy {
+  delete
+  anonymize
+  archive
+}

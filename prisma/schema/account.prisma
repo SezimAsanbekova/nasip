@@ -1,0 +1,282 @@
+// =====================================================================
+//  Модуль 1. Аккаунт и безопасность
+//  users; roles; user_roles; sessions; devices; consents; verifications
+//  (восстановлено по разделу «Связи между основными таблицами» — таблицы 1–94
+//   в документе-дополнении не приведены)
+// =====================================================================
+
+model User {
+  id                    String     @id @default(uuid(7)) @db.Uuid
+  /// E.164 после нормализации (+996XXXXXXXXX). UNIQUE.
+  phone                 String     @unique @db.VarChar(20)
+  /// lower(trim(email)) — нормализуется приложением, CHECK в SQL. UNIQUE, если указан.
+  email                 String?    @unique @db.VarChar(255)
+  /// Только Argon2id-хеш.
+  passwordHash          String     @map("password_hash") @db.VarChar(255)
+  status                UserStatus @default(pending_verification)
+  /// Нужна для проверки 18+ до доступа к знакомствам.
+  dateOfBirth           DateTime?  @map("date_of_birth") @db.Date
+  ageVerifiedAt         DateTime?  @map("age_verified_at") @db.Timestamptz(6)
+  phoneVerifiedAt       DateTime?  @map("phone_verified_at") @db.Timestamptz(6)
+  emailVerifiedAt       DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  preferredLanguageCode String     @default("ru") @map("preferred_language_code") @db.VarChar(5)
+  timezone              String     @default("Asia/Bishkek") @db.VarChar(50)
+  passwordChangedAt     DateTime?  @map("password_changed_at") @db.Timestamptz(6)
+  lastLoginAt           DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  lastActiveAt          DateTime?  @map("last_active_at") @db.Timestamptz(6)
+  /// Момент окончательного удаления/анонимизации ПДн.
+  deletedAt             DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  createdAt             DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  preferredLanguage Language @relation(fields: [preferredLanguageCode], references: [code])
+
+  // --- аккаунт ---
+  roles                 UserRole[]
+  sessions              UserSession[]
+  devices               UserDevice[]
+  consents              UserConsent[]
+  verifications         UserVerification[] @relation("VerificationUser")
+  reviewedVerifications UserVerification[] @relation("VerificationReviewer")
+  bannedIdentifiers     BannedIdentifier[]
+
+  // --- анкета ---
+  profile                 Profile?
+  reviewedProfileVersions ProfileVersion[]
+  photoModerationResults  PhotoModerationResult[]
+
+  // --- знакомства ---
+  sentLikes            ProfileLike[]             @relation("LikeSender")
+  receivedLikes        ProfileLike[]             @relation("LikeReceiver")
+  matchesAsUserOne     Match[]                   @relation("MatchUserOne")
+  matchesAsUserTwo     Match[]                   @relation("MatchUserTwo")
+  closedMatches        Match[]                   @relation("MatchClosedBy")
+  favorites            Favorite[]                @relation("FavoriteOwner")
+  favoritedBy          Favorite[]                @relation("FavoriteTarget")
+  hiddenProfiles       HiddenProfile[]           @relation("HiddenOwner")
+  hiddenBy             HiddenProfile[]           @relation("HiddenTarget")
+  blocksMade           UserBlock[]               @relation("BlockBlocker")
+  blocksReceived       UserBlock[]               @relation("BlockBlocked")
+  dailyRecommendations DailyRecommendation[]
+  recommendedIn        DailyRecommendationItem[]
+
+  // --- вали ---
+  waliInvitationsSent     WaliInvitation[]      @relation("InvitationWard")
+  waliInvitationsReceived WaliInvitation[]      @relation("InvitationInvitee")
+  waliRelationsAsWard     WaliRelationship[]    @relation("RelationshipWard")
+  waliRelationsAsWali     WaliRelationship[]    @relation("RelationshipWali")
+  waliRelationsRevoked    WaliRelationship[]    @relation("RelationshipRevokedBy")
+  waliApprovalsDecided    WaliApprovalRequest[]
+
+  // --- общение ---
+  chatParticipations         ChatParticipant[]
+  sentMessages               Message[]
+  messageReceipts            MessageReceipt[]
+  reviewedMessageModerations MessageModerationResult[]
+
+  // --- модерация ---
+  reportsFiled         UserReport[]         @relation("ReportReporter")
+  reportsAgainst       UserReport[]         @relation("ReportReported")
+  reportsAssigned      UserReport[]         @relation("ReportAssignee")
+  sanctions            UserSanction[]       @relation("SanctionUser")
+  sanctionsIssued      UserSanction[]       @relation("SanctionIssuer")
+  sanctionsRevoked     UserSanction[]       @relation("SanctionRevoker")
+  violations           UserViolation[]
+  appeals              ModerationAppeal[]   @relation("AppealUser")
+  appealsReviewed      ModerationAppeal[]   @relation("AppealReviewer")
+  moderationQueueItems ModerationQueue[]
+  moderationDecisions  ModerationDecision[]
+
+  // --- звонки ---
+  callsInitiated     VideoCall[]             @relation("CallInitiator")
+  callsReceived      VideoCall[]             @relation("CallReceiver")
+  callsEnded         VideoCall[]             @relation("CallEndedBy")
+  callParticipations VideoCallParticipant[]
+  callDailyUsage     VideoCallDailyUsage[]
+  callDailyPartners  VideoCallDailyPartner[] @relation("DailyPartnerUser")
+  callDailyPartnerOf VideoCallDailyPartner[] @relation("DailyPartnerPartner")
+
+  // --- финансы ---
+  wallet           Wallet?
+  payments         Payment[]
+  refundsProcessed Refund[]
+
+  // --- модуль 10: уведомления ---
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  pushSubscriptions       PushSubscription[]
+  telegramAccount         TelegramAccount?
+
+  // --- модуль 11: настройки ---
+  settingsUpdated       SystemSetting[]
+  settingHistoryChanges SystemSettingHistory[]
+  featureFlagsUpdated   FeatureFlag[]
+
+  // --- модуль 12: контент ---
+  contentPagesCreated ContentPage[]
+  storiesAsFirst      SuccessStory[]        @relation("StoryFirstUser")
+  storiesAsSecond     SuccessStory[]        @relation("StorySecondUser")
+  storyConsents       SuccessStoryConsent[]
+
+  // --- модули 13–15 ---
+  auditLogs              AuditLog[]
+  supportTickets         SupportTicket[]       @relation("TicketUser")
+  supportTicketsAssigned SupportTicket[]       @relation("TicketAssignee")
+  supportMessages        SupportMessage[]
+  rateLimitEvents        RateLimitEvent[]
+  deletionRequests       DataDeletionRequest[]
+  idempotencyRecords     IdempotencyRecord[]
+
+  @@index([status])
+  @@index([lastActiveAt])
+  @@map("users")
+}
+
+model Role {
+  id          Int      @id @default(autoincrement()) @db.SmallInt
+  code        RoleCode @unique
+  name        String   @db.VarChar(100)
+  description String?
+  /// Права роли: ["profiles.moderate", "payments.refund", ...]
+  permissions Json     @default("[]")
+
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  roleId    Int       @map("role_id") @db.SmallInt
+  grantedAt DateTime  @default(now()) @map("granted_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id])
+
+  // Одна активная выдача роли пользователю
+  @@unique([userId, roleId], map: "user_roles_active_key", where: raw("revoked_at IS NULL"))
+  @@index([userId])
+  @@map("user_roles")
+}
+
+model UserDevice {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  /// Хеш отпечатка устройства — для антифрода и запрета повторной регистрации.
+  fingerprintHash String   @map("fingerprint_hash") @db.VarChar(64)
+  platform        String?  @db.VarChar(30)
+  userAgent       String?  @map("user_agent")
+  isTrusted       Boolean  @default(false) @map("is_trusted")
+  firstSeenAt     DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(6)
+  lastSeenAt      DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions          UserSession[]
+  pushSubscriptions PushSubscription[]
+
+  @@unique([userId, fingerprintHash])
+  @@index([fingerprintHash])
+  @@map("user_devices")
+}
+
+model UserSession {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  deviceId         String?   @map("device_id") @db.Uuid
+  /// Только хеш refresh-токена.
+  refreshTokenHash String    @unique @map("refresh_token_hash") @db.VarChar(128)
+  ipAddress        String?   @map("ip_address") @db.Inet
+  userAgent        String?   @map("user_agent")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  lastUsedAt       DateTime? @map("last_used_at") @db.Timestamptz(6)
+  /// Смена пароля/телефона → завершение всех старых сессий.
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokeReason     String?   @map("revoke_reason") @db.VarChar(50)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device UserDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+/// Версионируемые документы согласий (оферта, политика ПДн, ...).
+model ConsentDocument {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  consentType ConsentType @map("consent_type")
+  version     String      @db.VarChar(20)
+  contentHash String      @map("content_hash") @db.VarChar(64)
+  isRequired  Boolean     @default(true) @map("is_required")
+  publishedAt DateTime    @default(now()) @map("published_at") @db.Timestamptz(6)
+
+  userConsents UserConsent[]
+
+  @@unique([consentType, version])
+  @@map("consent_documents")
+}
+
+/// История согласий: каждая выдача/отзыв — отдельная строка (не перезаписывается).
+model UserConsent {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  documentId String    @map("document_id") @db.Uuid
+  givenAt    DateTime  @default(now()) @map("given_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  ipAddress  String?   @map("ip_address") @db.Inet
+  userAgent  String?   @map("user_agent")
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document ConsentDocument @relation(fields: [documentId], references: [id])
+
+  @@index([userId, documentId])
+  @@map("user_consents")
+}
+
+/// Верификация личности: селфи — полный статус проверки; документ — отдельная опция.
+model UserVerification {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  userId          String             @map("user_id") @db.Uuid
+  type            VerificationType
+  status          VerificationStatus @default(pending)
+  /// Ключ в отдельном приватном хранилище (документы — ограниченный доступ).
+  storageKey      String?            @map("storage_key") @db.VarChar(500)
+  reviewedById    String?            @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?          @map("reviewed_at") @db.Timestamptz(6)
+  rejectionReason String?            @map("rejection_reason")
+  expiresAt       DateTime?          @map("expires_at") @db.Timestamptz(6)
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User  @relation("VerificationUser", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation("VerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, type, status])
+  @@index([status, createdAt])
+  @@map("user_verifications")
+}
+
+enum BannedIdentifierType {
+  phone
+  email
+  device
+}
+
+/// Запрет повторной регистрации заблокированных. Храним только хеш
+/// (минимизация данных), и только при законном основании.
+model BannedIdentifier {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  identifierType BannedIdentifierType @map("identifier_type")
+  valueHash      String               @map("value_hash") @db.VarChar(64)
+  sourceUserId   String?              @map("source_user_id") @db.Uuid
+  reason         String?
+  expiresAt      DateTime?            @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sourceUser User? @relation(fields: [sourceUserId], references: [id], onDelete: SetNull)
+
+  @@unique([identifierType, valueHash])
+  @@map("banned_identifiers")
+}
