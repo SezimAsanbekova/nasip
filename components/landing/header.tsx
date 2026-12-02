@@ -1,21 +1,48 @@
 import Link from "next/link";
 import { localeLabels, locales, type Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
-import { HeartIcon } from "./icons";
 
 /** Основная кнопка-«таблетка», нежно-розовая. */
 export const primaryButton =
   "bg-rose-btn text-white shadow-lg shadow-rose-btn/25 transition-[background-color,box-shadow,translate] duration-300 hover:bg-rose-btn-hover hover:shadow-xl hover:shadow-rose-btn/35 hover:-translate-y-0.5";
 
+/**
+ * Знак: два домика стоят рядом, и в месте, где они соприкасаются,
+ * вырезано сердце — как на иллюстрации первого экрана. Тот же знак в app/icon.svg.
+ */
+export function LogoMark({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="nasip-mark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#F7A8C8" />
+          <stop offset="1" stopColor="#EC6A9C" />
+        </linearGradient>
+        <mask id="nasip-heart-cut">
+          <rect width="40" height="40" fill="#fff" />
+          <path d={MARK_HEART} transform="translate(11.36 15.24) scale(0.72)" fill="#000" />
+        </mask>
+      </defs>
+      <rect width="40" height="40" rx="12" fill="url(#nasip-mark)" />
+      <g fill="#fff" mask="url(#nasip-heart-cut)">
+        <path d="M7 19.5 13.5 13 19.6 19.1V31H7Z" />
+        <path d="M20.4 19.1 26.5 13 33 19.5V31H20.4Z" />
+      </g>
+    </svg>
+  );
+}
+
+const MARK_HEART =
+  "M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.3 0 5.6 3.1 4.4 6.6-1.7 4.8-9.2 9.4-9.2 9.4Z";
+
 export function Logo({ lang, tone = "light" }: { lang: Locale; tone?: "light" | "dark" }) {
   const dark = tone === "dark";
   return (
-    <Link href={`/${lang}`} className="group flex items-center gap-2" aria-label="Nasip">
-      <HeartIcon
-        className={`h-9 w-9 transition-transform duration-500 group-hover:scale-110 ${dark ? "text-rose-light" : "text-rose"}`}
-        strokeWidth={2.4}
-      />
-      <span className={`font-display text-2xl font-extrabold tracking-tight ${dark ? "text-white" : "text-navy"}`}>Nasip</span>
+    <Link href={`/${lang}`} className="group flex items-center gap-2.5" aria-label="Nasip">
+      <LogoMark className="h-9 w-9 shadow-md shadow-rose/25 rounded-xl transition-transform duration-500 group-hover:scale-105 group-hover:-rotate-6" />
+      <span className={`font-display text-[1.6rem] leading-none font-bold tracking-[-0.02em] ${dark ? "text-white" : "text-navy-2"}`}>
+        Nasip
+      </span>
     </Link>
   );
 }

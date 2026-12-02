@@ -64,7 +64,7 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
           ))}
         </div>
 
-        <div className="relative z-10 px-6 pt-12 sm:px-14 sm:pt-20 lg:pt-24">
+        <div className="relative z-10 px-6 pt-12 sm:px-14 sm:pt-16 lg:pt-20">
           <div className="lg:w-[52%]">
             <h1 className="text-[2.5rem] leading-[1.1] font-extrabold tracking-tight text-balance text-navy sm:text-6xl lg:text-[4.1rem]">
               {dict.title.split(" ").map((word, i, all) => (
@@ -88,7 +88,7 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
               {dict.subtitle}
             </p>
 
-            <div className="mt-10 flex animate-fade-up flex-wrap items-center gap-6" style={animationDelay(500)}>
+            <div className="mt-8 flex animate-fade-up flex-wrap items-center gap-6" style={animationDelay(500)}>
               <CtaButton href={`/${lang}/register`}>{dict.primaryCta}</CtaButton>
               <a href="#how" className="group inline-flex items-center gap-3 font-bold text-navy">
                 <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-white text-rose shadow-lg shadow-rose/15 transition-transform duration-300 group-hover:scale-110">
@@ -110,7 +110,7 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
 
           {/* Плашка преимуществ */}
           <ul
-            className="relative mt-2 mb-6 grid animate-fade-up divide-y divide-line rounded-[1.75rem] bg-white/90 px-3 py-1 shadow-[0_20px_50px_-20px_rgba(236,106,156,0.3)] backdrop-blur-md sm:mb-10 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:py-2 lg:mt-24"
+            className="relative mt-2 mb-6 grid animate-fade-up divide-y divide-line rounded-[1.75rem] bg-white/90 px-3 py-1 shadow-[0_20px_50px_-20px_rgba(236,106,156,0.3)] backdrop-blur-md sm:mb-10 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:py-2 lg:mt-16"
             style={animationDelay(800)}
           >
             {dict.features.map((f, i) => {

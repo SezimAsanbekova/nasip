@@ -21,13 +21,13 @@ export function SectionHeading({
         {eyebrow}
       </p>
       <h2
-        className={`mt-5 font-display text-4xl leading-[1.1] font-semibold text-balance sm:text-5xl lg:text-6xl ${
+        className={`mt-4 font-display text-3xl leading-[1.1] font-semibold text-balance sm:text-4xl lg:text-5xl ${
           dark ? "text-white" : "text-navy"
         }`}
       >
         {title}
       </h2>
-      <span className="grow-on-reveal mx-auto mt-6 block h-1.5 w-24 animate-gradient rounded-full bg-brand" />
+      <span className="grow-on-reveal mx-auto mt-5 block h-1.5 w-24 animate-gradient rounded-full bg-brand" />
     </div>
   );
 }

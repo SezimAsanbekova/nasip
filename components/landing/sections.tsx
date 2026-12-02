@@ -32,12 +32,12 @@ const container = "mx-auto max-w-6xl px-5 sm:px-8";
 // ---------------------------------------------------------------------------
 export function HowItWorks({ dict }: { dict: Dictionary["how"] }) {
   return (
-    <section id="how" className="relative scroll-mt-20 overflow-hidden py-14 sm:py-20">
+    <section id="how" className="relative scroll-mt-20 overflow-hidden py-10 sm:py-14">
       <div className="pointer-events-none absolute top-20 -left-40 h-96 w-96 rounded-full bg-rose/20 blur-3xl" />
       <div className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-rose/15 blur-3xl" />
       <div className={`relative ${container}`}>
         <SectionHeading eyebrow={dict.eyebrow} title={dict.title} />
-        <ol data-reveal className="relative mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <ol data-reveal className="relative mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {/* Линия прогресса заполняется при появлении */}
           <span className="absolute top-10 right-[12%] left-[12%] hidden h-1 rounded-full bg-line lg:block" aria-hidden="true">
             <span className="progress-line block h-full w-full rounded-full bg-brand" />
@@ -75,10 +75,10 @@ const valueGradients = [
 
 export function Values({ dict }: { dict: Dictionary["values"] }) {
   return (
-    <section className="relative bg-blush py-14 sm:py-20">
+    <section className="relative bg-blush py-10 sm:py-14">
       <div className={container}>
         <SectionHeading eyebrow={dict.eyebrow} title={dict.title} />
-        <div className="mt-10 grid gap-6 sm:grid-cols-2">
+        <div className="mt-8 grid gap-6 sm:grid-cols-2">
           {dict.items.map((item, i) => {
             const IconCmp = valueIcons[i % valueIcons.length];
             return (
@@ -88,7 +88,7 @@ export function Values({ dict }: { dict: Dictionary["values"] }) {
                 style={revealDelay(i, 120)}
                 className="glow-border group rounded-[2rem] transition-transform duration-500 hover:-translate-y-2"
               >
-                <article className="relative h-full overflow-hidden rounded-[calc(2rem-2px)] bg-white p-9">
+                <article className="relative h-full overflow-hidden rounded-[calc(2rem-2px)] bg-white p-7">
                   <div
                     className={`pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-linear-to-br ${valueGradients[i]} opacity-15 blur-2xl transition-all duration-700 group-hover:scale-150 group-hover:opacity-35`}
                   />
@@ -97,7 +97,7 @@ export function Values({ dict }: { dict: Dictionary["values"] }) {
                   >
                     <IconCmp className="wiggle-on-hover h-8 w-8" strokeWidth={1.8} />
                   </span>
-                  <h3 className="relative mt-7 font-display text-2xl font-semibold text-navy sm:text-3xl">{item.title}</h3>
+                  <h3 className="relative mt-5 font-display text-2xl font-semibold text-navy sm:text-3xl">{item.title}</h3>
                   <p className="relative mt-3 text-lg leading-relaxed text-muted">{item.text}</p>
                 </article>
               </div>
@@ -115,7 +115,7 @@ export function Values({ dict }: { dict: Dictionary["values"] }) {
 export function Family({ dict }: { dict: Dictionary["family"] }) {
   return (
     <section id="family" className="scroll-mt-20 px-3 py-4 sm:px-5">
-      <div className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_45%,#fbe6ee_100%)] px-6 py-12 sm:rounded-[2.75rem] sm:px-14 sm:py-16">
+      <div className="relative isolate mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_45%,#fbe6ee_100%)] px-6 py-10 sm:rounded-[2.75rem] sm:px-12 sm:py-12">
         <div className="pointer-events-none absolute -top-24 -right-24 -z-10 h-96 w-96 rounded-full bg-white/80 blur-3xl" />
         <HeartIcon className="pointer-events-none absolute -right-16 -bottom-20 -z-10 h-96 w-96 animate-heartbeat text-rose/10" strokeWidth={1} />
         <FloatingHearts className="-z-10 text-rose/25" />
@@ -165,10 +165,10 @@ const safetyIcons: Icon[] = [ShieldCheckIcon, EyeOffIcon, FlagIcon, BanIcon, Loc
 
 export function Safety({ dict }: { dict: Dictionary["safety"] }) {
   return (
-    <section id="safety" className="scroll-mt-20 py-14 sm:py-20">
+    <section id="safety" className="scroll-mt-20 py-10 sm:py-14">
       <div className={container}>
         <SectionHeading eyebrow={dict.eyebrow} title={dict.title} />
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {dict.items.map((item, i) => {
             const IconCmp = safetyIcons[i % safetyIcons.length];
             return (
@@ -212,7 +212,7 @@ export function Counters({
   if (counters.length === 0) return null;
   const fmt = new Intl.NumberFormat(htmlLang[lang]);
   return (
-    <section className="py-16">
+    <section className="py-10">
       <div className={container}>
         <h2 className="sr-only">{dict.title}</h2>
         <dl className="flex flex-wrap justify-center gap-x-20 gap-y-10 text-center">
@@ -235,10 +235,10 @@ export function Counters({
 export function Stories({ dict, stories }: { dict: Dictionary["stories"]; stories: StoryEntry[] }) {
   if (stories.length === 0) return null;
   return (
-    <section className="bg-blush py-14 sm:py-20">
+    <section className="bg-blush py-10 sm:py-14">
       <div className={container}>
         <SectionHeading eyebrow={dict.eyebrow} title={dict.title} />
-        <div className="mt-10 grid gap-6 md:grid-cols-3">
+        <div className="mt-8 grid gap-6 md:grid-cols-3">
           {stories.map((s, i) => (
             <div key={s.id} data-reveal style={revealDelay(i)} className="glow-border rounded-[2rem]">
               <figure className="flex h-full flex-col rounded-[calc(2rem-2px)] bg-white p-8">
@@ -268,10 +268,10 @@ export function Stories({ dict, stories }: { dict: Dictionary["stories"]; storie
 export function Faq({ dict, items }: { dict: Dictionary["faq"]; items: FaqEntry[] }) {
   if (items.length === 0) return null;
   return (
-    <section id="faq" className="scroll-mt-20 bg-blush py-14 sm:py-20">
+    <section id="faq" className="scroll-mt-20 bg-blush py-10 sm:py-14">
       <div className="mx-auto max-w-3xl px-5 sm:px-8">
         <SectionHeading eyebrow={dict.eyebrow} title={dict.title} />
-        <div className="mt-10 space-y-4">
+        <div className="mt-8 space-y-3">
           {items.map((item, i) => (
             <details
               key={item.id}
@@ -299,10 +299,10 @@ export function Faq({ dict, items }: { dict: Dictionary["faq"]; items: FaqEntry[
 // ---------------------------------------------------------------------------
 export function FinalCta({ lang, dict }: { lang: Locale; dict: Dictionary["finalCta"] }) {
   return (
-    <section className="px-3 py-10 sm:px-5 sm:py-14">
+    <section className="px-3 py-8 sm:px-5 sm:py-10">
       <div
         data-reveal="zoom"
-        className="relative isolate mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[linear-gradient(120deg,#e0558b_0%,#ec6a9c_50%,#f59bbf_100%)] px-6 py-12 text-center text-white shadow-[0_30px_70px_-30px_rgba(236,106,156,0.55)] sm:rounded-[2.75rem] sm:px-12 sm:py-14"
+        className="relative isolate mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-[linear-gradient(120deg,#e0558b_0%,#ec6a9c_50%,#f59bbf_100%)] px-6 py-10 text-center text-white shadow-[0_30px_70px_-30px_rgba(236,106,156,0.55)] sm:rounded-[2.75rem] sm:px-12 sm:py-12"
       >
         <HeartIcon className="pointer-events-none absolute -top-16 -left-16 -z-10 h-72 w-72 animate-heartbeat text-white/10" strokeWidth={1} />
         <HeartIcon className="pointer-events-none absolute -right-10 -bottom-16 -z-10 h-56 w-56 text-white/10" strokeWidth={1} />
@@ -335,15 +335,14 @@ export function Footer({ lang, dict }: { lang: Locale; dict: Dictionary["footer"
     { href: `/${lang}/support`, label: dict.links.support },
   ];
   return (
-    <footer className="relative bg-navy pt-12 pb-10 text-white/70">
-      <span className="absolute inset-x-0 top-0 h-1.5 animate-gradient bg-brand" aria-hidden="true" />
-      <div className={`flex flex-col gap-10 md:flex-row md:items-start md:justify-between ${container}`}>
+    <footer className="relative border-t border-line bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_45%,#fbe6ee_100%)] pt-10 pb-8 text-muted">
+      <div className={`flex flex-col gap-8 md:flex-row md:items-start md:justify-between ${container}`}>
         <div className="max-w-xs">
-          <Logo lang={lang} tone="dark" />
-          <p className="mt-4">{dict.tagline}</p>
+          <Logo lang={lang} />
+          <p className="mt-3">{dict.tagline}</p>
         </div>
         <nav aria-label="Footer">
-          <ul className="grid gap-3 sm:grid-cols-2 sm:gap-x-12">
+          <ul className="grid gap-3 font-medium text-navy/80 sm:grid-cols-2 sm:gap-x-12">
             {links.map((l) => (
               <li key={l.href}>
                 <Link href={l.href} className="transition-colors hover:text-rose">
@@ -354,7 +353,7 @@ export function Footer({ lang, dict }: { lang: Locale; dict: Dictionary["footer"
           </ul>
         </nav>
       </div>
-      <p className={`mt-8 border-t border-white/10 pt-6 text-sm ${container}`}>{dict.rights}</p>
+      <p className={`mt-8 border-t border-line pt-5 text-sm ${container}`}>{dict.rights}</p>
     </footer>
   );
 }
