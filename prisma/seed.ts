@@ -85,6 +85,10 @@ const SETTINGS: Setting[] = [
   { key: "public_stats_minimum_count", value: 10, type: "integer", description: "Минимальный размер группы в статистике" },
   { key: "account_deletion_grace_days", value: 30, type: "integer", description: "Период отмены удаления аккаунта" },
   { key: "max_active_photos", value: 5, type: "integer", description: "Максимум активных фото (жёстко — триггер БД)" },
+  // Вход в админку: код 2FA отправляется этим ботом на этот Telegram ID.
+  // Значения заполняет администратор (seed создаёт пустые и не перезаписывает).
+  { key: "ADMIN_TELEGRAM_BOT_TOKEN", value: "", type: "string", description: "Токен Telegram-бота для кодов входа в админку" },
+  { key: "ADMIN_TELEGRAM_USER_ID", value: "", type: "string", description: "Telegram ID, на который приходят коды входа в админку" },
 ];
 
 const FEATURE_FLAGS = [

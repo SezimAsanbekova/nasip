@@ -39,6 +39,7 @@ model User {
   verifications         UserVerification[] @relation("VerificationUser")
   reviewedVerifications UserVerification[] @relation("VerificationReviewer")
   bannedIdentifiers     BannedIdentifier[]
+  authChallenges        AuthChallenge[]
 
   // --- анкета ---
   profile                 Profile?
@@ -279,4 +280,37 @@ model BannedIdentifier {
 
   @@unique([identifierType, valueHash])
   @@map("banned_identifiers")
+}
+
+enum AuthChallengePurpose {
+  admin_login
+  password_reset
+}
+
+enum AuthChallengeChannel {
+  telegram
+  sms
+  email
+}
+
+/// Одноразовые коды подтверждения (2FA админа, восстановление пароля).
+/// Храним только HMAC кода; код живёт минуты и сгорает после N неверных попыток.
+model AuthChallenge {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  userId        String               @map("user_id") @db.Uuid
+  purpose       AuthChallengePurpose
+  channel       AuthChallengeChannel
+  codeHash      String               @map("code_hash") @db.VarChar(64)
+  attemptsCount Int                  @default(0) @map("attempts_count") @db.SmallInt
+  expiresAt     DateTime             @map("expires_at") @db.Timestamptz(6)
+  consumedAt    DateTime?            @map("consumed_at") @db.Timestamptz(6)
+  ipAddress     String?              @map("ip_address") @db.Inet
+  userAgent     String?              @map("user_agent")
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("auth_challenges")
 }
