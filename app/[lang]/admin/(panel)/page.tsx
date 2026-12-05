@@ -202,7 +202,7 @@ async function Dashboard({ lang, searchParams, t, roles }: { lang: Locale; searc
   const [data, logins] = await Promise.all([
     getDashboardData(period, lang),
     prisma.auditLog.findMany({
-      where: { actorUserId: admin.id, action: "auth.admin_login" },
+      where: { actorUserId: admin.id, action: { in: ["auth.admin_login", "auth.moderator_login"] } },
       orderBy: { createdAt: "desc" },
       take: 2,
       select: { createdAt: true },

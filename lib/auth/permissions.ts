@@ -17,3 +17,6 @@ export type AdminCapability = "users.changeRole" | "users.manageStaff" | "users.
 export const can = (role: StaffRole, capability: AdminCapability) => role === "admin" && Boolean(capability);
 
 export const isStaffRole = (role: string): role is StaffRole => role === "admin" || role === "moderator";
+
+/** Адрес панели: администратор — /admin, модератор — /moderator (те же страницы). */
+export const panelBase = (lang: string, role: StaffRole) => `/${lang}/${role === "admin" ? "admin" : "moderator"}`;

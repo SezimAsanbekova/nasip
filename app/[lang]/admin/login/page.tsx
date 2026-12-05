@@ -6,7 +6,7 @@ import { ShieldCheckIcon } from "@/components/landing/icons";
 import { hasLocale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { adminLoginAction } from "./actions";
-import { AdminLoginForm } from "./login-form";
+import { LoginForm } from "@/components/auth/login-form";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/admin/login">): Promise<Metadata> {
   const { lang } = await params;
@@ -41,7 +41,7 @@ export default async function AdminLoginPage({ params }: PageProps<"/[lang]/admi
             {t.badge}
           </p>
           {/* Привязка языка на сервере: стабильная ссылка на действие и для формы без JS */}
-          <AdminLoginForm action={adminLoginAction.bind(null, lang)} t={t} />
+          <LoginForm action={adminLoginAction.bind(null, lang)} t={t} />
         </div>
       </div>
     </main>

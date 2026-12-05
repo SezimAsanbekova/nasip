@@ -13,7 +13,7 @@ import {
   UsersIcon,
   WalletIcon,
 } from "@/components/landing/icons";
-import { canAccessSection, type StaffRole } from "@/lib/auth/permissions";
+import { canAccessSection, panelBase, type StaffRole } from "@/lib/auth/permissions";
 import type { Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
 
@@ -35,6 +35,7 @@ const ITEMS: Item[] = [
 export function AdminNav({ lang, role, t }: { lang: Locale; role: StaffRole; t: Dictionary["admin"]["panel"] }) {
   // Сегмент после /admin: null — дашборд, "users" — /admin/users и т.д.
   const active = (useSelectedLayoutSegment() ?? "dashboard") as NavKey;
+  const panel = panelBase(lang, role);
   return (
     <nav aria-label={t.menu}>
       <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
@@ -45,7 +46,7 @@ export function AdminNav({ lang, role, t }: { lang: Locale; role: StaffRole; t: 
             <li key={key}>
               {path ? (
                 <Link
-                  href={`/${lang}${path}`}
+                  href={`${panel}${path.replace(/^\/admin/, "")}`}
                   aria-current={isActive ? "page" : undefined}
                   className={`${base} ${isActive ? "bg-white text-rose shadow-[0_8px_24px_-12px_rgba(236,106,156,0.45)]" : "text-navy/80 hover:bg-white/70 hover:text-rose"}`}
                 >

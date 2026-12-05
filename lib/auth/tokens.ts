@@ -13,6 +13,9 @@ export type ChallengeClaims = { challengeId: string; userId: string };
 export const ACCESS_COOKIE = "nasip_at";
 export const REFRESH_COOKIE = "nasip_rt";
 export const ADMIN_CHALLENGE_COOKIE = "nasip_admin_2fa";
+export const STAFF_CHALLENGE_COOKIE = "nasip_2fa";
+/** Страница открыта из панели модератора (/moderator → rewrite на /admin). Ставит только proxy. */
+export const PANEL_HEADER = "x-nasip-panel";
 
 /** Короткий access-токен (ТЗ 5.1): живёт 15 минут, дальше обновляется по refresh. */
 export const ACCESS_TTL_SECONDS = 15 * 60;

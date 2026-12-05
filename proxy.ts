@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCESS_COOKIE, ACCESS_TTL_SECONDS, REFRESH_COOKIE, verifyAccessToken, type AccessClaims } from "@/lib/auth/tokens";
+import { ACCESS_COOKIE, ACCESS_TTL_SECONDS, PANEL_HEADER, REFRESH_COOKIE, verifyAccessToken, type AccessClaims } from "@/lib/auth/tokens";
 import { defaultLocale, hasLocale, LOCALE_COOKIE, locales, type Locale } from "@/lib/i18n/config";
 
 /** Выбор языка: явный выбор (cookie) → Accept-Language ('ky' → kg) → ru. */
@@ -61,21 +61,36 @@ async function resolveAuth(request: NextRequest): Promise<AuthState> {
   }
 }
 
-/**
- * Куда пускать: сотрудник (админ, модератор) — только в /admin (кроме страницы входа),
- * пользователь — никуда в /admin, гость — в /admin только на страницу входа.
- */
-function routeFor(claims: AccessClaims | null, locale: Locale, rest: string): string | null {
-  const isAdminArea = rest === "/admin" || rest.startsWith("/admin/");
-  const isAdminLogin = rest === "/admin/login" || rest.startsWith("/admin/login/");
+const inArea = (rest: string, area: string) => rest === area || rest.startsWith(`${area}/`);
 
-  if (claims?.role === "admin" || claims?.role === "moderator") {
-    return !isAdminArea || isAdminLogin ? `/${locale}/admin` : null;
+type Route = { redirect: string } | { rewrite: string } | null;
+
+/**
+ * Куда пускать:
+ * - администратор — только /admin (вход /admin/login для него закрыт);
+ * - модератор — только /moderator: это те же страницы панели (rewrite на /admin),
+ *   но адрес свой; вход — общий /login сайта;
+ * - пользователь — никуда в /admin и /moderator;
+ * - гость — /admin только на страницу входа, /moderator — на общий вход.
+ */
+function routeFor(claims: AccessClaims | null, locale: Locale, rest: string): Route {
+  const admin = inArea(rest, "/admin");
+  const adminLogin = inArea(rest, "/admin/login");
+  const moderator = inArea(rest, "/moderator");
+  const tail = (area: string) => rest.slice(area.length);
+
+  if (claims?.role === "admin") {
+    if (moderator) return { redirect: `/${locale}/admin${tail("/moderator")}` };
+    return !admin || adminLogin ? { redirect: `/${locale}/admin` } : null;
   }
-  if (claims?.role === "user") {
-    return isAdminArea ? `/${locale}` : null;
+  if (claims?.role === "moderator") {
+    if (moderator) return { rewrite: `/${locale}/admin${tail("/moderator")}` };
+    if (admin && !adminLogin) return { redirect: `/${locale}/moderator${tail("/admin")}` };
+    return { redirect: `/${locale}/moderator` };
   }
-  return isAdminArea && !isAdminLogin ? `/${locale}/admin/login` : null;
+  if (claims?.role === "user") return admin || moderator ? { redirect: `/${locale}` } : null;
+  if (moderator) return { redirect: `/${locale}/login` };
+  return admin && !adminLogin ? { redirect: `/${locale}/admin/login` } : null;
 }
 
 function applyAuthCookies(response: NextResponse, auth: AuthState) {
@@ -103,16 +118,19 @@ export async function proxy(request: NextRequest) {
   if (!current) {
     const locale = detectLocale(request);
     const url = request.nextUrl.clone();
-    url.pathname = auth.claims?.role === "admin" || auth.claims?.role === "moderator" ? `/${locale}/admin` : `/${locale}${pathname === "/" ? "" : pathname}`;
+    url.pathname =
+      auth.claims?.role === "admin" ? `/${locale}/admin` : auth.claims?.role === "moderator" ? `/${locale}/moderator` : `/${locale}${pathname === "/" ? "" : pathname}`;
     return applyAuthCookies(NextResponse.redirect(url), auth);
   }
 
   const rest = pathname.slice(current.length + 1) || "/";
-  const target = routeFor(auth.claims, current, rest);
-  if (target) {
+  const route = routeFor(auth.claims, current, rest);
+  if (route && "redirect" in route) {
     const url = request.nextUrl.clone();
-    url.pathname = target;
-    url.search = "";
+    url.pathname = route.redirect;
+    // Внутри панели сохраняем параметры (фильтры, вкладки) при переходе /admin ↔ /moderator
+    if (!route.redirect.endsWith("/admin") && !route.redirect.endsWith("/moderator")) url.search = request.nextUrl.search;
+    else url.search = "";
     return applyAuthCookies(NextResponse.redirect(url), auth);
   }
 
@@ -122,7 +140,17 @@ export async function proxy(request: NextRequest) {
     request.cookies.delete(ACCESS_COOKIE);
     request.cookies.delete(REFRESH_COOKIE);
   }
-  const response = NextResponse.next({ request: { headers: request.headers } });
+  // Заголовок панели нельзя подделать снаружи: удаляем входящий и ставим сами
+  request.headers.delete(PANEL_HEADER);
+  let response: NextResponse;
+  if (route && "rewrite" in route) {
+    request.headers.set(PANEL_HEADER, "moderator");
+    const url = request.nextUrl.clone();
+    url.pathname = route.rewrite;
+    response = NextResponse.rewrite(url, { request: { headers: request.headers } });
+  } else {
+    response = NextResponse.next({ request: { headers: request.headers } });
+  }
 
   // Запоминаем выбранный язык, чтобы «/» в следующий раз открывал его же
   if (request.cookies.get(LOCALE_COOKIE)?.value !== current) {

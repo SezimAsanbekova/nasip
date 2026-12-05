@@ -1,11 +1,13 @@
 import "server-only";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Locale } from "@/lib/i18n/config";
 import { prisma } from "@/lib/prisma";
-import { canAccessSection, isStaffRole, type AdminSection, type StaffRole } from "./permissions";
+import { canAccessSection, isStaffRole, panelBase, type AdminSection, type StaffRole } from "./permissions";
 import { ADMIN_ROLE_CODES, getAuth } from "./session";
+import { PANEL_HEADER } from "./tokens";
 
 /** Data Access Layer админки: кто вошёл и вправе ли он здесь быть. */
 
@@ -93,9 +95,14 @@ export type AdminAccess = AdminSection | "self";
  */
 export const requireAdmin = cache(async (lang: Locale, section: AdminAccess = "dashboard"): Promise<AdminIdentity> => {
   const admin = await getAdminIdentity();
-  if (!admin) redirect(`/api/auth/signout?next=${encodeURIComponent(`/${lang}/admin/login`)}`);
+  if (!admin) {
+    // Модератор входит через общий вход сайта, администратор — через /admin/login
+    const fromModeratorPanel = (await headers()).get(PANEL_HEADER) === "moderator";
+    redirect(`/api/auth/signout?next=${encodeURIComponent(fromModeratorPanel ? `/${lang}/login` : `/${lang}/admin/login`)}`);
+  }
   if (section === "self") return admin;
-  if (admin.genderId === null) redirect(`/${lang}/admin/welcome`);
-  if (!canAccessSection(admin.role, section)) redirect(`/${lang}/admin`);
+  const base = panelBase(lang, admin.role);
+  if (admin.genderId === null) redirect(`${base}/welcome`);
+  if (!canAccessSection(admin.role, section)) redirect(base);
   return admin;
 });

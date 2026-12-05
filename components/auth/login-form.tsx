@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { AlertIcon, ArrowRightIcon, CheckIcon, EyeIcon, EyeOffIcon, LockIcon } from "@/components/landing/icons";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
-import type { AdminLoginState } from "./actions";
+import type { LoginState } from "@/lib/auth/staff-login";
 
 type Texts = Dictionary["admin"]["login"];
 
@@ -32,11 +32,14 @@ function Spinner() {
   return <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />;
 }
 
-type LoginAction = (prev: AdminLoginState, formData: FormData) => Promise<AdminLoginState>;
+type LoginAction = (prev: LoginState, formData: FormData) => Promise<LoginState>;
+/** email — вход в админку; login — общий вход (телефон или e-mail) */
+type IdentifierMode = "email" | "login";
 
-const initialState: AdminLoginState = { step: "credentials" };
+const initialState: LoginState = { step: "credentials" };
 
-export function AdminLoginForm({ action, t }: { action: LoginAction; t: Texts }) {
+/** Форма входа сотрудника: пароль → код из Telegram. Общая для админки и общего входа сайта. */
+export function LoginForm({ action, t, identifier = "email" }: { action: LoginAction; t: Texts; identifier?: IdentifierMode }) {
   const [state, formAction, pending] = useActionState(action, initialState);
   const [showPassword, setShowPassword] = useState(false);
   const resendIn = useSecondsUntil(state.resendAt);
@@ -128,8 +131,9 @@ export function AdminLoginForm({ action, t }: { action: LoginAction; t: Texts })
           </label>
           <input
             id="admin-email"
-            name="email"
-            type="email"
+            name={identifier}
+            type={identifier === "email" ? "email" : "text"}
+            inputMode={identifier === "email" ? "email" : "text"}
             autoComplete="username"
             required
             maxLength={255}

@@ -17,16 +17,22 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]/admin">)
   return { title: dict.admin.meta.panelTitle, robots: { index: false, follow: false } };
 }
 
+async function PanelBadge({ lang, t }: { lang: Locale; t: Dictionary["admin"]["panel"] }) {
+  const admin = await requireAdmin(lang, "self");
+  return <>{admin.role === "admin" ? t.badge : t.moderatorBadge}</>;
+}
+
 async function RoleNav({ lang, t }: { lang: Locale; t: Dictionary["admin"]["panel"] }) {
   const admin = await requireAdmin(lang, "self");
   return <AdminNav lang={lang} role={admin.role} t={t} />;
 }
 
 /** Аккаунт и выход читают сессию — стримятся отдельно, не задерживая оболочку. */
-async function AccountMenu({ lang, logoutLabel, roleLabels }: { lang: Locale; logoutLabel: string; roleLabels: Record<"admin" | "moderator", string> }) {
+async function AccountMenu({ lang, logoutLabel, roleLabels, langLabel }: { lang: Locale; logoutLabel: string; roleLabels: Record<"admin" | "moderator", string>; langLabel: string }) {
   const admin = await requireAdmin(lang, "self");
   return (
     <div className="flex items-center gap-2 sm:gap-3">
+      <AdminLangSwitch lang={lang} path={admin.role === "admin" ? "/admin" : "/moderator"} label={langLabel} />
       <span className="hidden max-w-56 truncate text-sm font-semibold text-navy/80 md:block">{admin.displayName ?? admin.email}</span>
       <span className="hidden rounded-full bg-blush px-2.5 py-1 text-xs font-bold text-rose sm:inline">{roleLabels[admin.role]}</span>
       <form action={adminLogoutAction.bind(null, lang)}>
@@ -59,14 +65,15 @@ export default async function AdminPanelLayout({ children, params }: LayoutProps
             </div>
             <span className="hidden items-center gap-1.5 rounded-full bg-blush px-3 py-1 text-xs font-bold tracking-[0.12em] text-rose uppercase sm:inline-flex">
               <ShieldCheckIcon className="h-3.5 w-3.5" strokeWidth={2.2} />
-              {t.badge}
+              <Suspense fallback={t.badge}>
+                <PanelBadge lang={lang} t={t} />
+              </Suspense>
             </span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <AdminLangSwitch lang={lang} path="/admin" label={dict.nav.langLabel} />
-            <Suspense fallback={<span className="h-9 w-24 animate-pulse rounded-full bg-blush" />}>
-              <AccountMenu lang={lang} logoutLabel={t.logout} roleLabels={t.roles} />
+            <Suspense fallback={<span className="h-9 w-40 animate-pulse rounded-full bg-blush" />}>
+              <AccountMenu lang={lang} logoutLabel={t.logout} roleLabels={t.roles} langLabel={dict.nav.langLabel} />
             </Suspense>
           </div>
         </div>
