@@ -18,13 +18,13 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]/admin">)
 }
 
 async function RoleNav({ lang, t }: { lang: Locale; t: Dictionary["admin"]["panel"] }) {
-  const admin = await requireAdmin(lang);
+  const admin = await requireAdmin(lang, "self");
   return <AdminNav lang={lang} role={admin.role} t={t} />;
 }
 
 /** Аккаунт и выход читают сессию — стримятся отдельно, не задерживая оболочку. */
 async function AccountMenu({ lang, logoutLabel, roleLabels }: { lang: Locale; logoutLabel: string; roleLabels: Record<"admin" | "moderator", string> }) {
-  const admin = await requireAdmin(lang);
+  const admin = await requireAdmin(lang, "self");
   return (
     <div className="flex items-center gap-2 sm:gap-3">
       <span className="hidden max-w-56 truncate text-sm font-semibold text-navy/80 md:block">{admin.displayName ?? admin.email}</span>

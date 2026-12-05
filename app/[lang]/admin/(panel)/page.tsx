@@ -21,6 +21,7 @@ import {
   WalletIcon,
 } from "@/components/landing/icons";
 import { getDashboardData, parsePeriod, PERIODS, type DashboardData, type KpiMetric, type Period } from "@/lib/admin/dashboard";
+import { getStaffActivity, type StaffActivityRow } from "@/lib/admin/staff-activity";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth/admin";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
@@ -145,8 +146,57 @@ function KpiTile({ icon: IconCmp, label, value, children }: { icon: Icon; label:
   );
 }
 
+
 // ---------------------------------------------------------------------------
-async function Dashboard({ lang, searchParams, t }: { lang: Locale; searchParams: Promise<Record<string, string | string[] | undefined>>; t: Texts }) {
+// Работа сотрудников — только для администратора
+// ---------------------------------------------------------------------------
+function StaffActivity({ rows, lang, t, roles, dateTime }: { rows: StaffActivityRow[]; lang: Locale; t: Texts["staff"]; roles: Record<"admin" | "moderator", string>; dateTime: Intl.DateTimeFormat }) {
+  const cell = (n: number) => <td className={`px-4 py-3 text-right tabular-nums ${n > 0 ? "font-semibold text-navy" : "text-muted"}`}>{n}</td>;
+  return (
+    <section className="rounded-3xl border border-line bg-white p-5 sm:p-6">
+      <h2 className="font-display text-lg font-semibold text-navy">{t.title}</h2>
+      <p className="mt-0.5 text-sm text-muted">{t.subtitle}</p>
+      <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
+        <table className="w-full min-w-[720px] text-sm">
+          <thead className="bg-blush text-left text-xs font-bold tracking-wide text-muted uppercase">
+            <tr>
+              <th scope="col" className="px-4 py-2.5">{t.columns.staff}</th>
+              <th scope="col" className="px-4 py-2.5 text-right">{t.columns.approved}</th>
+              <th scope="col" className="px-4 py-2.5 text-right">{t.columns.rejected}</th>
+              <th scope="col" className="px-4 py-2.5 text-right">{t.columns.reports}</th>
+              <th scope="col" className="px-4 py-2.5 text-right">{t.columns.blocks}</th>
+              <th scope="col" className="px-4 py-2.5 text-right">{t.columns.appeals}</th>
+              <th scope="col" className="px-4 py-2.5">{t.columns.last}</th>
+              <th scope="col" className="px-4 py-2.5"><span className="sr-only">{t.log}</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((r) => (
+              <tr key={r.userId}>
+                <td className="px-4 py-3">
+                  <Link href={`/${lang}/admin/users/${r.userId}`} className="font-semibold text-navy hover:text-rose">{r.name ?? r.email}</Link>
+                  <div className="text-xs text-muted">{roles[r.role]}{r.name ? "" : ` · ${t.noProfile}`}</div>
+                </td>
+                {cell(r.approved)}
+                {cell(r.rejected)}
+                {cell(r.reports)}
+                {cell(r.blocks)}
+                {cell(r.appeals)}
+                <td className="px-4 py-3 whitespace-nowrap text-navy/80">{r.lastActionAt ? dateTime.format(r.lastActionAt) : t.never}</td>
+                <td className="px-4 py-3 text-right">
+                  <Link href={`/${lang}/admin/audit?actor=${r.userId}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{t.log} →</Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+async function Dashboard({ lang, searchParams, t, roles }: { lang: Locale; searchParams: Promise<Record<string, string | string[] | undefined>>; t: Texts; roles: Record<"admin" | "moderator", string> }) {
   const admin = await requireAdmin(lang);
   const period = parsePeriod((await searchParams).period);
   const [data, logins] = await Promise.all([
@@ -159,6 +209,7 @@ async function Dashboard({ lang, searchParams, t }: { lang: Locale; searchParams
     }),
   ]);
 
+  const staff = admin.role === "admin" ? await getStaffActivity(new Date(`${data.range.from}T00:00:00+06:00`)) : null;
   const locale = htmlLang[lang];
   const num = new Intl.NumberFormat(locale);
   const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
@@ -214,6 +265,8 @@ async function Dashboard({ lang, searchParams, t }: { lang: Locale; searchParams
 
       <TrendChart series={data.trends} dayLabels={dayLabels} t={t.trend} />
 
+      {staff ? <StaffActivity rows={staff} lang={lang} t={t.staff} roles={roles} dateTime={dateTime} /> : null}
+
       <section className="rounded-3xl border border-line bg-white p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-navy">{t.demographics.title}</h2>
         <p className="mt-0.5 text-sm text-muted">{fill(t.demographics.subtitle, { count: num.format(data.demographics.total) })}</p>
@@ -253,7 +306,7 @@ export default async function AdminDashboardPage({ params, searchParams }: PageP
 
   return (
     <Suspense fallback={<DashboardSkeleton />}>
-      <Dashboard lang={lang} searchParams={searchParams} t={dict.admin.dashboard} />
+      <Dashboard lang={lang} searchParams={searchParams} t={dict.admin.dashboard} roles={dict.admin.panel.roles} />
     </Suspense>
   );
 }

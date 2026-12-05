@@ -122,7 +122,10 @@ export async function revokeSessionsAction(lang: string, userId: string): Promis
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+[1-9][0-9]{7,14}$/;
 
-/** Новый сотрудник (модератор или администратор) с данными для входа. */
+/**
+ * Новый сотрудник (модератор или администратор): только данные для входа и Telegram.
+ * Имя и пол сотрудник укажет сам при первом входе.
+ */
 export async function createStaffAction(lang: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const locale = localeOf(lang);
   const admin = await requireAdmin(locale, "users");
@@ -131,16 +134,12 @@ export async function createStaffAction(lang: string, _prev: FormState, fd: Form
   const email = text(fd, "email").toLowerCase();
   const phone = text(fd, "phone").replace(/[\s()-]/g, "");
   const password = String(fd.get("password") ?? "");
-  const displayName = text(fd, "displayName");
-  const genderId = Number(text(fd, "genderId"));
   const role = text(fd, "role");
   const telegramId = text(fd, "telegramId");
 
   if (!EMAIL_RE.test(email)) return { error: "email" };
   if (!PHONE_RE.test(phone)) return { error: "phone" };
   if (password.length < 8 || !/[A-Za-zА-Яа-яЁё]/.test(password) || !/\d/.test(password)) return { error: "password" };
-  if (displayName.length < 2 || displayName.length > 100) return { error: "name" };
-  if (genderId !== 1 && genderId !== 2) return { error: "gender" };
   if (role !== "moderator" && role !== "admin") return { error: "invalid" };
   if (role === "moderator" && !TELEGRAM_ID_RE.test(telegramId)) return { error: "telegram" };
   if (telegramId && !TELEGRAM_ID_RE.test(telegramId)) return { error: "telegram" };
@@ -152,7 +151,6 @@ export async function createStaffAction(lang: string, _prev: FormState, fd: Form
     userId = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({ data: { email, phone, passwordHash, status: "active", emailVerifiedAt: new Date() }, select: { id: true } });
       await tx.userRole.create({ data: { userId: user.id, roleId: roleRow.id } });
-      await tx.staffProfile.create({ data: { userId: user.id, displayName, genderId } });
       if (telegramId) await tx.telegramAccount.create({ data: { userId: user.id, telegramUserId: telegramId, isActive: true, isVerified: true } });
       return user.id;
     });
@@ -160,6 +158,6 @@ export async function createStaffAction(lang: string, _prev: FormState, fd: Form
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { error: "taken" };
     throw error;
   }
-  await audit(admin, "staff.create", userId, { role, displayName, genderId });
+  await audit(admin, "staff.create", userId, { role, email });
   redirect(`/${locale}/admin/users/${userId}?created=1`);
 }

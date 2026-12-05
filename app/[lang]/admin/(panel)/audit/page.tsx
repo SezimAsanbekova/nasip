@@ -78,6 +78,7 @@ async function Audit({ lang, searchParams, dict }: { lang: Locale; searchParams:
                     <span className="text-xs text-muted tabular-nums">{dateTime.format(r.createdAt)}</span>
                     <span className="truncate font-semibold text-navy">{r.actor?.staffProfile?.displayName ?? r.actor?.email ?? t.system}</span>
                     <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="truncate text-navy">{dict.actions[r.action as keyof typeof dict.actions] ?? ""}</span>
                       <code className="truncate rounded-lg bg-blush px-2 py-0.5 text-xs text-navy">{r.action}</code>
                       {r.actorRole ? <Badge tone="info">{dict.panel.roles[r.actorRole as "admin" | "moderator"] ?? r.actorRole}</Badge> : null}
                     </span>

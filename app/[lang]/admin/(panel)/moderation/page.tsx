@@ -84,12 +84,7 @@ async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Pr
         <p className="mt-1 text-sm text-muted">{t.subtitle}</p>
       </div>
 
-      {admin.genderId === null ? (
-        <p className="flex items-start gap-2.5 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
-          <AlertIcon className="mt-px h-5 w-5 shrink-0" strokeWidth={2} />
-          {t.noGender}
-        </p>
-      ) : admin.genderId === 1 ? (
+      {admin.genderId === 1 ? (
         <p className="rounded-2xl bg-blush px-4 py-3 text-sm text-navy/80">{t.maleNotice}</p>
       ) : null}
 

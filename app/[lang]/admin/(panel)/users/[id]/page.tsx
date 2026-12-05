@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import { Badge, buttonClass, Card, DefinitionList, Field, fill, inputClass, Notice, PanelSkeleton, USER_STATUS_TONE } from "@/components/admin/ui";
 import { releaseExpiredBans } from "@/lib/admin/sanctions";
+import { getRecentActions } from "@/lib/admin/staff-activity";
 import { getUserCard } from "@/lib/admin/users";
 import { requireAdmin } from "@/lib/auth/admin";
 import { can } from "@/lib/auth/permissions";
@@ -20,6 +21,9 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
   const user = await getUserCard(id, lang);
   if (!user) notFound();
   const created = (await searchParams).created === "1";
+  const isStaffUser = user.roleCodes.some((r) => r === "admin" || r === "super_admin" || r === "moderator");
+  // Что делает сотрудник — видит только администратор
+  const actions = admin.role === "admin" && isStaffUser ? await getRecentActions(user.id) : null;
 
   const t = dict.users;
   const tc = t.card;
@@ -144,6 +148,29 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
               )}
             </Card>
           </div>
+
+          {actions ? (
+            <Card
+              title={tc.activity.title}
+              actions={<Link href={`/${lang}/admin/audit?actor=${user.id}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{tc.activity.all} →</Link>}
+            >
+              {actions.length === 0 ? (
+                <p className="text-sm text-muted">{tc.activity.empty}</p>
+              ) : (
+                <ul className="divide-y divide-line text-sm">
+                  {actions.map((a) => (
+                    <li key={a.id} className="flex flex-wrap items-start justify-between gap-2 py-2.5">
+                      <span className="min-w-0">
+                        <span className="font-semibold text-navy">{dict.actions[a.action as keyof typeof dict.actions] ?? a.action}</span>
+                        {a.reason ? <span className="block truncate text-xs text-muted">{a.reason}</span> : null}
+                      </span>
+                      <span className="text-xs whitespace-nowrap text-muted">{dateTime.format(a.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          ) : null}
 
           <Card
             title={tc.sessions}

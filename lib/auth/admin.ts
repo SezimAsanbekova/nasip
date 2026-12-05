@@ -80,15 +80,22 @@ export const getAdminIdentity = cache(async (): Promise<AdminIdentity | null> =>
   };
 });
 
+/** Доступ «только войти»: без проверки раздела и без требования заполнить профиль сотрудника. */
+export type AdminAccess = AdminSection | "self";
+
 /**
  * Data Access Layer для страниц админки. Сессия недействительна — через
  * /api/auth/signout: он стирает cookie (иначе proxy, видя ещё живой
  * access-токен, вернул бы со страницы входа обратно — бесконечный редирект).
+ * Профиль сотрудника не заполнен — сначала на страницу «Добро пожаловать»
+ * (имя и пол указывает сам сотрудник при первом входе).
  * Раздел недоступен роли — на дашборд.
  */
-export const requireAdmin = cache(async (lang: Locale, section: AdminSection = "dashboard"): Promise<AdminIdentity> => {
+export const requireAdmin = cache(async (lang: Locale, section: AdminAccess = "dashboard"): Promise<AdminIdentity> => {
   const admin = await getAdminIdentity();
   if (!admin) redirect(`/api/auth/signout?next=${encodeURIComponent(`/${lang}/admin/login`)}`);
+  if (section === "self") return admin;
+  if (admin.genderId === null) redirect(`/${lang}/admin/welcome`);
   if (!canAccessSection(admin.role, section)) redirect(`/${lang}/admin`);
   return admin;
 });
