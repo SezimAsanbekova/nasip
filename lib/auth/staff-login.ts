@@ -23,8 +23,8 @@ import { getSettingString } from "@/lib/settings";
 import { sendTelegramMessage } from "@/lib/telegram";
 
 /**
- * Вход сотрудников по паролю + коду из Telegram (ТЗ 5.1: 2FA для модераторов и админов).
- * Один и тот же механизм для двух входов: админки и общего входа сайта.
+ * Вход сотрудников. Админка (/admin/login) — пароль + код из Telegram.
+ * Общий вход сайта (/login) — модератор по своему паролю, заданному по коду приглашения.
  */
 
 export type LoginError =
@@ -65,14 +65,14 @@ export type LoginAudience = "admin" | "site";
 
 const AUDIENCE = {
   admin: { cookie: ADMIN_CHALLENGE_COOKIE, home: "admin", action: "auth.admin_login" },
-  site: { cookie: STAFF_CHALLENGE_COOKIE, home: "moderator", action: "auth.moderator_login" },
+  site: { cookie: STAFF_CHALLENGE_COOKIE, home: "moderator", action: "auth.moderator_login" }, // код не нужен
 } as const;
 
 /** Кого пускает этот вход. */
 const allowedRole = (audience: LoginAudience, role: AuthRole) => (audience === "admin" ? role === "admin" : role === "moderator");
 
 /** E-mail или телефон (+996…, 0…, 996…) → поле поиска пользователя. */
-function parseIdentifier(raw: string): { email: string } | { phone: string } | null {
+export function parseIdentifier(raw: string): { email: string } | { phone: string } | null {
   const value = raw.trim();
   if (value.includes("@")) {
     const email = value.toLowerCase();
@@ -164,6 +164,11 @@ async function submitCredentials(audience: LoginAudience, lang: Locale, formData
     return { step: "credentials", error: "invalid_credentials", email: login };
   }
 
+  // Модератор на общем входе — только пароль (свой, заданный по коду приглашения)
+  if (audience === "site") {
+    await completeLogin(audience, user.id, role, lang, meta, "password");
+  }
+
   const failure = await sendLoginCode(audience, user.id, lang, meta);
   // Без нового кода нет и cookie промежуточного шага — остаёмся на форме пароля
   if (failure) return { ...failure, step: "credentials", resendAt: undefined, email: login };
@@ -210,18 +215,16 @@ async function submitCode(audience: LoginAudience, lang: Locale, formData: FormD
     return { step: "credentials", error: "invalid_credentials", email };
   }
 
-  await issueSession(challenge.userId, role, meta);
-  await prisma.user.update({ where: { id: challenge.userId }, data: { lastLoginAt: new Date() } });
-  await writeAudit({
-    actorUserId: challenge.userId,
-    actorRole: role,
-    action: AUDIENCE[audience].action,
-    entityType: "user",
-    entityId: challenge.userId,
-    newValues: { method: "password+telegram_otp" },
-    meta,
-  });
   store.delete(cookie);
+  await completeLogin(audience, challenge.userId, role, lang, meta, "password+telegram_otp");
+  return { step: "credentials" };
+}
+
+/** Успешный вход: сессия, отметка времени, журнал — и в свою панель. */
+async function completeLogin(audience: LoginAudience, userId: string, role: AuthRole, lang: Locale, meta: RequestMeta, method: string): Promise<never> {
+  await issueSession(userId, role, meta);
+  await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
+  await writeAudit({ actorUserId: userId, actorRole: role, action: AUDIENCE[audience].action, entityType: "user", entityId: userId, newValues: { method }, meta });
   redirect(`/${lang}/${AUDIENCE[audience].home}`);
 }
 

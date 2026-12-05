@@ -5,7 +5,7 @@ import { useFormStatus } from "react-dom";
 import { Notice } from "./ui";
 
 /** Состояние любой формы админки: ключ ошибки/успеха переводится на клиенте из словаря. */
-export type FormState = { ok?: boolean; error?: string; message?: string };
+export type FormState = { ok?: boolean; error?: string; message?: string; data?: Record<string, string> };
 export type FormAction = (prev: FormState, formData: FormData) => Promise<FormState>;
 
 export function SubmitButton({ children, className, confirm }: { children: ReactNode; className: string; confirm?: string }) {

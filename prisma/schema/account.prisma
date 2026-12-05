@@ -287,6 +287,8 @@ model BannedIdentifier {
 enum AuthChallengePurpose {
   admin_login
   password_reset
+  /// Приглашение сотрудника: по коду он сам задаёт пароль, имя и пол
+  staff_invite
 }
 
 enum AuthChallengeChannel {

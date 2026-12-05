@@ -17,8 +17,8 @@ function hashCode(challengeId: string, code: string) {
   return createHmac("sha256", process.env.AUTH_SECRET ?? "").update(`${challengeId}:${code}`).digest("hex");
 }
 
-export function generateCode() {
-  return randomInt(0, 1_000_000).toString().padStart(6, "0");
+export function generateCode(digits = 6) {
+  return randomInt(0, 10 ** digits).toString().padStart(digits, "0");
 }
 
 export type ChallengeIssue =
@@ -26,8 +26,15 @@ export type ChallengeIssue =
   | { ok: false; reason: "cooldown"; retryAfterSeconds: number }
   | { ok: false; reason: "too_many" };
 
+type IssueOptions = {
+  /** Срок жизни кода (по умолчанию 5 минут; приглашение сотрудника — 24 часа) */
+  ttlSeconds?: number;
+  /** Длина кода (по умолчанию 6 цифр) */
+  digits?: number;
+};
+
 /** Новый код. Предыдущие активные коды того же назначения сгорают. */
-export async function issueChallenge(userId: string, purpose: AuthChallengePurpose, meta: RequestMeta): Promise<ChallengeIssue> {
+export async function issueChallenge(userId: string, purpose: AuthChallengePurpose, meta: RequestMeta, options: IssueOptions = {}): Promise<ChallengeIssue> {
   const windowStart = new Date(Date.now() - CHALLENGE_WINDOW_MINUTES * 60_000);
   const recent = await prisma.authChallenge.findMany({
     where: { userId, purpose, createdAt: { gte: windowStart } },
@@ -43,7 +50,7 @@ export async function issueChallenge(userId: string, purpose: AuthChallengePurpo
     }
   }
 
-  const code = generateCode();
+  const code = generateCode(options.digits);
   const challenge = await prisma.$transaction(async (tx) => {
     await tx.authChallenge.updateMany({
       where: { userId, purpose, consumedAt: null },
@@ -55,7 +62,7 @@ export async function issueChallenge(userId: string, purpose: AuthChallengePurpo
         purpose,
         channel: "telegram",
         codeHash: "pending",
-        expiresAt: new Date(Date.now() + CHALLENGE_TTL_SECONDS * 1000),
+        expiresAt: new Date(Date.now() + (options.ttlSeconds ?? CHALLENGE_TTL_SECONDS) * 1000),
         ipAddress: meta.ipAddress,
         userAgent: meta.userAgent,
       },

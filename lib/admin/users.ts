@@ -83,7 +83,6 @@ export async function getUserCard(id: string, lang: Locale) {
       phoneVerifiedAt: true,
       emailVerifiedAt: true,
       staffProfile: { select: { displayName: true, genderId: true } },
-      telegramAccount: { select: { telegramUserId: true, isActive: true } },
       roles: { where: { revokedAt: null }, select: { grantedAt: true, role: { select: { code: true } } } },
       profile: {
         select: {

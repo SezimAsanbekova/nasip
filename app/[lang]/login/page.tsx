@@ -38,6 +38,9 @@ export default async function LoginPage({ params }: PageProps<"/[lang]/login">) 
         <div className="w-full max-w-md animate-fade-up rounded-[2rem] bg-white/95 p-7 shadow-[0_30px_70px_-30px_rgba(236,106,156,0.45)] backdrop-blur-md sm:p-9">
           <p className="inline-flex items-center gap-2 rounded-full bg-blush px-3.5 py-1.5 text-xs font-bold tracking-[0.14em] text-rose uppercase">{t.badge}</p>
           <LoginForm action={siteLoginAction.bind(null, lang)} t={t} identifier="login" />
+          <p className="mt-5 border-t border-line pt-5 text-center text-sm">
+            <Link href={`/${lang}/login/invite`} className="font-semibold text-rose hover:text-rose-dark">{t.invite.link} →</Link>
+          </p>
         </div>
       </div>
     </main>

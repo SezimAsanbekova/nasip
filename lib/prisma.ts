@@ -1,13 +1,25 @@
 import "server-only";
 
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Prisma, PrismaClient } from "@/lib/generated/prisma/client";
 
 /**
- * Отпечаток схемы: список моделей сгенерированного клиента. Если после
- * `prisma migrate` модели изменились, dev-сервер не должен держать старый клиент.
+ * Отпечаток схемы для dev: время генерации клиента (+ список моделей). После
+ * `prisma migrate` / `generate` (новые таблицы, поля, значения enum) dev-сервер
+ * не должен держать в памяти старый клиент.
  */
-const SCHEMA_FINGERPRINT = Object.keys(Prisma.ModelName).join(",");
+function schemaFingerprint() {
+  const models = Object.keys(Prisma.ModelName).join(",");
+  if (process.env.NODE_ENV === "production") return models;
+  try {
+    return `${models}@${statSync(join(process.cwd(), "lib/generated/prisma/client.ts")).mtimeMs}`;
+  } catch {
+    return models;
+  }
+}
+const SCHEMA_FINGERPRINT = schemaFingerprint();
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient; prismaFingerprint?: string };
 

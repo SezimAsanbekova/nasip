@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ActionForm, SubmitButton } from "@/components/admin/forms";
+import { SubmitButton } from "@/components/admin/forms";
+import { InviteForm } from "@/components/admin/invite-form";
 import { buttonClass, Card, Field, inputClass, Notice, PageHeader, PanelSkeleton } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/auth/admin";
 import { can } from "@/lib/auth/permissions";
@@ -13,41 +14,40 @@ async function CreateStaff({ lang, dict }: { lang: Locale; dict: Dictionary["adm
   const admin = await requireAdmin(lang, "users");
   if (!can(admin.role, "users.manageStaff")) notFound();
   const t = dict.users;
-  const tc = t.card;
-  const c = dict.common;
-  const messages = { ...c.errors, ...tc.messages, ...t.create.errors };
+  const messages = { ...dict.common.errors, ...t.card.messages, ...t.create.errors, ...t.invite.messages };
 
   return (
     <div className="max-w-2xl space-y-5">
-      <Link href={`/${lang}/admin/users`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {tc.back}</Link>
+      <Link href={`/${lang}/admin/users`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {t.card.back}</Link>
       <PageHeader title={t.create.title} subtitle={t.create.subtitle} />
       <Notice tone="info">{t.create.onboardingNote}</Notice>
       <Card>
-        <ActionForm action={createStaffAction.bind(null, lang)} messages={messages} className="grid gap-4 sm:grid-cols-2">
+        <InviteForm
+          action={createStaffAction.bind(null, lang)}
+          messages={messages}
+          lang={lang}
+          t={{ ...t.invite, loginUrl: `/${lang}/login/invite` }}
+          className="grid gap-4 sm:grid-cols-2"
+          hideFormOnSuccess
+        >
           <Field label={t.create.role} htmlFor="new-role">
             <select id="new-role" name="role" defaultValue="moderator" className={inputClass}>
               <option value="moderator">{t.roles.moderator}</option>
               <option value="admin">{t.roles.admin}</option>
             </select>
           </Field>
-          <Field label={t.create.email} htmlFor="new-email">
-            <input id="new-email" name="email" type="email" required autoComplete="off" className={inputClass} />
-          </Field>
           <Field label={t.create.phone} htmlFor="new-phone" hint={t.create.phoneHint}>
             <input id="new-phone" name="phone" type="tel" required placeholder="+996" className={inputClass} />
           </Field>
-          <Field label={t.create.password} htmlFor="new-password" hint={t.create.passwordHint}>
-            <input id="new-password" name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
-          </Field>
-          <div>
-            <Field label={tc.staff.telegram} htmlFor="new-telegram" hint={tc.staff.telegramHint}>
-              <input id="new-telegram" name="telegramId" inputMode="numeric" pattern="\d{5,15}" className={inputClass} />
+          <div className="sm:col-span-2">
+            <Field label={t.create.emailOptional} htmlFor="new-email">
+              <input id="new-email" name="email" type="email" autoComplete="off" className={inputClass} />
             </Field>
           </div>
           <div className="sm:col-span-2">
             <SubmitButton className={buttonClass.primary}>{t.create.submit}</SubmitButton>
           </div>
-        </ActionForm>
+        </InviteForm>
       </Card>
     </div>
   );

@@ -2,15 +2,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
+import { InviteForm } from "@/components/admin/invite-form";
 import { Badge, buttonClass, Card, DefinitionList, Field, fill, inputClass, Notice, PanelSkeleton, USER_STATUS_TONE } from "@/components/admin/ui";
 import { releaseExpiredBans } from "@/lib/admin/sanctions";
 import { getRecentActions } from "@/lib/admin/staff-activity";
 import { getUserCard } from "@/lib/admin/users";
+import { getActiveInvite } from "@/lib/auth/staff-invite";
 import { requireAdmin } from "@/lib/auth/admin";
 import { can } from "@/lib/auth/permissions";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
-import { blockUserAction, revokeSessionsAction, saveStaffAction, setRoleAction, unblockUserAction } from "../actions";
+import { blockUserAction, reissueInviteAction, revokeSessionsAction, saveStaffAction, setRoleAction, unblockUserAction } from "../actions";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Search = Record<string, string | string[] | undefined>;
@@ -24,6 +26,7 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
   const isStaffUser = user.roleCodes.some((r) => r === "admin" || r === "super_admin" || r === "moderator");
   // Что делает сотрудник — видит только администратор
   const actions = admin.role === "admin" && isStaffUser ? await getRecentActions(user.id) : null;
+  const invite = admin.role === "admin" && isStaffUser ? await getActiveInvite(user.id) : null;
 
   const t = dict.users;
   const tc = t.card;
@@ -31,7 +34,7 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
   const locale = htmlLang[lang];
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "Asia/Bishkek" });
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bishkek" });
-  const messages = { ...c.errors, ...tc.messages };
+  const messages = { ...c.errors, ...tc.messages, ...t.invite.messages };
   const isStaffTarget = user.roleCodes.some((r) => r === "admin" || r === "super_admin" || r === "moderator");
   const canModerate = admin.role === "admin" || !isStaffTarget;
   const age = user.dateOfBirth ? new Date().getUTCFullYear() - user.dateOfBirth.getUTCFullYear() : null;
@@ -253,6 +256,21 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
             </Card>
           ) : null}
 
+          {can(admin.role, "users.manageStaff") && isStaffTarget && user.id !== admin.id ? (
+            <Card title={t.invite.title}>
+              <p className="mb-3 text-sm text-navy/80">
+                {user.status === "pending_verification"
+                  ? invite
+                    ? fill(t.invite.pendingUntil, { date: dateTime.format(invite.expiresAt) })
+                    : t.invite.pendingExpired
+                  : t.invite.resetHint}
+              </p>
+              <InviteForm action={reissueInviteAction.bind(null, lang, user.id)} messages={messages} lang={lang} t={{ ...t.invite, openCard: undefined, loginUrl: `/${lang}/login/invite` }}>
+                <SubmitButton className={`${buttonClass.secondary} w-full`}>{user.status === "pending_verification" ? t.invite.reissue : t.invite.resetPassword}</SubmitButton>
+              </InviteForm>
+            </Card>
+          ) : null}
+
           {can(admin.role, "users.manageStaff") && isStaffTarget ? (
             <Card title={tc.staff.title}>
               <p className="mb-3 text-xs text-muted">{tc.staff.hint}</p>
@@ -266,9 +284,6 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
                     <option value="1">{c.male}</option>
                     <option value="2">{c.female}</option>
                   </select>
-                </Field>
-                <Field label={tc.staff.telegram} htmlFor="staff-telegram" hint={tc.staff.telegramHint}>
-                  <input id="staff-telegram" name="telegramId" inputMode="numeric" pattern="\d{5,15}" defaultValue={user.telegramAccount?.telegramUserId ?? ""} className={inputClass} />
                 </Field>
                 <SubmitButton className={`${buttonClass.primary} w-full`}>{c.save}</SubmitButton>
               </ActionForm>
