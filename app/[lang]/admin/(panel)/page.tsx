@@ -22,7 +22,7 @@ import {
 } from "@/components/landing/icons";
 import { getDashboardData, parsePeriod, PERIODS, type DashboardData, type KpiMetric, type Period } from "@/lib/admin/dashboard";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin } from "@/lib/auth/admin";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 

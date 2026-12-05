@@ -2,9 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { cache } from "react";
-import type { Locale } from "@/lib/i18n/config";
 import { prisma } from "@/lib/prisma";
 import type { RequestMeta } from "./request";
 import {
@@ -23,7 +21,7 @@ export const SESSION_TTL_SECONDS: Record<AuthRole, number> = {
   user: 30 * 24 * 60 * 60,
 };
 
-const ADMIN_ROLE_CODES = ["admin", "super_admin"] as const;
+export const ADMIN_ROLE_CODES = ["admin", "super_admin"] as const;
 
 const cookieBase = {
   httpOnly: true,
@@ -91,50 +89,6 @@ export async function refreshAccessToken(refreshToken: string | undefined) {
 export const getAuth = cache(async (): Promise<AccessClaims | null> => {
   const store = await cookies();
   return verifyAccessToken(store.get(ACCESS_COOKIE)?.value);
-});
-
-export type AdminIdentity = { id: string; email: string | null; sessionId: string; sessionExpiresAt: Date };
-
-/**
- * Data Access Layer для админки: токен + живая сессия + активный аккаунт + роль
- * администратора. Иначе — на страницу входа.
- */
-export const requireAdmin = cache(async (lang: Locale): Promise<AdminIdentity> => {
-  const auth = await getAuth();
-  const loginUrl = `/${lang}/admin/login`;
-  if (!auth || auth.role !== "admin") redirect(loginUrl);
-
-  const session = await prisma.userSession.findUnique({
-    where: { id: auth.sessionId },
-    select: {
-      userId: true,
-      revokedAt: true,
-      expiresAt: true,
-      user: {
-        select: {
-          email: true,
-          status: true,
-          roles: {
-            where: { revokedAt: null, role: { code: { in: [...ADMIN_ROLE_CODES] } } },
-            select: { id: true },
-          },
-        },
-      },
-    },
-  });
-
-  if (
-    !session ||
-    session.userId !== auth.userId ||
-    session.revokedAt ||
-    session.expiresAt <= new Date() ||
-    session.user.status !== "active" ||
-    session.user.roles.length === 0
-  ) {
-    redirect(loginUrl);
-  }
-
-  return { id: auth.userId, email: session.user.email, sessionId: auth.sessionId, sessionExpiresAt: session.expiresAt };
 });
 
 /** Выход: отзываем сессию в БД и стираем cookie. */

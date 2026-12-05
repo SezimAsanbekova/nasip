@@ -5,7 +5,7 @@ import { AdminLangSwitch } from "@/components/admin/lang-switch";
 import { AdminNav } from "@/components/admin/sidebar";
 import { LogoMark } from "@/components/landing/header";
 import { LogoutIcon, ShieldCheckIcon } from "@/components/landing/icons";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireAdmin } from "@/lib/auth/admin";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { adminLogoutAction } from "../login/actions";

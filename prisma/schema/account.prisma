@@ -40,6 +40,7 @@ model User {
   reviewedVerifications UserVerification[] @relation("VerificationReviewer")
   bannedIdentifiers     BannedIdentifier[]
   authChallenges        AuthChallenge[]
+  staffProfile          StaffProfile?
 
   // --- анкета ---
   profile                 Profile?
@@ -313,4 +314,20 @@ model AuthChallenge {
   @@index([userId, purpose, createdAt])
   @@index([expiresAt])
   @@map("auth_challenges")
+}
+
+/// Данные сотрудника (модератор, администратор). У служебных аккаунтов нет анкеты,
+/// а пол нужен для правила ТЗ: фото и документы женщин проверяют только женщины.
+model StaffProfile {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  userId      String   @unique @map("user_id") @db.Uuid
+  displayName String   @map("display_name") @db.VarChar(100)
+  genderId    Int      @map("gender_id") @db.SmallInt
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gender Gender @relation(fields: [genderId], references: [id])
+
+  @@map("staff_profiles")
 }

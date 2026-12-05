@@ -11,14 +11,15 @@ model Language {
   isDefault Boolean @default(false) @map("is_default")
   sortOrder Int     @default(0) @map("sort_order") @db.SmallInt
 
-  users                    User[]
-  genderTranslations       GenderTranslation[]
-  regionTranslations       RegionTranslation[]
-  nationalityTranslations  NationalityTranslation[]
-  contentPageTranslations  ContentPageTranslation[]
-  faqCategoryTranslations  FaqCategoryTranslation[]
-  faqTranslations          FaqTranslation[]
-  successStoryTranslations SuccessStoryTranslation[]
+  users                       User[]
+  genderTranslations          GenderTranslation[]
+  regionTranslations          RegionTranslation[]
+  nationalityTranslations     NationalityTranslation[]
+  contentPageTranslations     ContentPageTranslation[]
+  faqCategoryTranslations     FaqCategoryTranslation[]
+  faqTranslations             FaqTranslation[]
+  successStoryTranslations    SuccessStoryTranslation[]
+  rejectionReasonTranslations RejectionReasonTranslation[]
 
   // Только один язык по умолчанию
   @@unique([isDefault], map: "languages_single_default_key", where: raw("is_default"))
@@ -33,6 +34,7 @@ model Gender {
   translations          GenderTranslation[]
   profiles              Profile[]
   demographicStatistics DailyDemographicStatistic[]
+  staffProfiles         StaffProfile[]
 
   @@map("genders")
 }
@@ -106,4 +108,33 @@ model NationalityTranslation {
 
   @@unique([nationalityId, languageCode])
   @@map("nationality_translations")
+}
+
+/// Причины отказа модерации (ТЗ 3.15: «отказ всегда с причиной из списка + комментарий»).
+/// Справочник редактирует администратор; код стабилен, тексты — переводы.
+model RejectionReason {
+  id          String                 @id @default(uuid(7)) @db.Uuid
+  code        String                 @unique @db.VarChar(50)
+  /// Для каких объектов причина доступна: profile, photo, verification, ...
+  entityTypes ModerationEntityType[] @map("entity_types")
+  isActive    Boolean                @default(true) @map("is_active")
+  sortOrder   Int                    @default(0) @map("sort_order") @db.SmallInt
+
+  translations RejectionReasonTranslation[]
+  decisions    ModerationDecision[]
+
+  @@map("rejection_reasons")
+}
+
+model RejectionReasonTranslation {
+  id           String @id @default(uuid(7)) @db.Uuid
+  reasonId     String @map("reason_id") @db.Uuid
+  languageCode String @map("language_code") @db.VarChar(5)
+  name         String @db.VarChar(200)
+
+  reason   RejectionReason @relation(fields: [reasonId], references: [id], onDelete: Cascade)
+  language Language        @relation(fields: [languageCode], references: [code])
+
+  @@unique([reasonId, languageCode])
+  @@map("rejection_reason_translations")
 }

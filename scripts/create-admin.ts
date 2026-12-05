@@ -50,6 +50,13 @@ async function main() {
   }
   if ((await askHidden("Повторите пароль: ")) !== password) throw new Error("Пароли не совпадают");
 
+  const displayName = (await rl.question("Имя для журнала действий (например, «Сезим А.»): ")).trim();
+  if (displayName.length < 2 || displayName.length > 100) throw new Error("Имя: от 2 до 100 символов");
+  // Нужен для правила ТЗ: фото и документы женщин проверяют только женщины
+  const genderAnswer = (await rl.question("Пол сотрудника (м/ж): ")).trim().toLowerCase();
+  const genderId = ["м", "m"].includes(genderAnswer) ? 1 : ["ж", "f", "w"].includes(genderAnswer) ? 2 : null;
+  if (!genderId) throw new Error("Укажите «м» или «ж»");
+
   const passwordHash = await hash(password, { memoryCost: 19456, timeCost: 2, parallelism: 1 });
   const role = await prisma.role.findUnique({ where: { code: "admin" }, select: { id: true } });
   if (!role) throw new Error("Роль admin не найдена — сначала выполните `npm run db:seed`");
@@ -65,6 +72,12 @@ async function main() {
           data: { email, phone, passwordHash, status: "active", emailVerifiedAt: new Date() },
           select: { id: true },
         });
+
+    await tx.staffProfile.upsert({
+      where: { userId: saved.id },
+      update: { displayName, genderId },
+      create: { userId: saved.id, displayName, genderId },
+    });
 
     const granted = await tx.userRole.findFirst({ where: { userId: saved.id, roleId: role.id, revokedAt: null } });
     if (!granted) await tx.userRole.create({ data: { userId: saved.id, roleId: role.id } });

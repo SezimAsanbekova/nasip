@@ -22,7 +22,7 @@ type Item = { key: NavKey; icon: ComponentType<SVGProps<SVGSVGElement>>; path?: 
 /** Разделы админки по ТЗ 3.15–3.16. Без path — ещё не реализованы. */
 const ITEMS: Item[] = [
   { key: "dashboard", icon: ChartIcon, path: "/admin" },
-  { key: "moderation", icon: ShieldCheckIcon },
+  { key: "moderation", icon: ShieldCheckIcon, path: "/admin/moderation" },
   { key: "users", icon: UsersIcon },
   { key: "reports", icon: FlagIcon },
   { key: "content", icon: DocumentIcon },

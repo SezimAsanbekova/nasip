@@ -215,6 +215,26 @@ async function seedFaq() {
   }
 }
 
+type ReasonEntity = "profile" | "photo" | "verification";
+/** Причины отказа модерации (предложение — админ правит справочник). «other» требует комментария. */
+const REJECTION_REASONS: { code: string; entities: ReasonEntity[]; ru: string; kg: string }[] = [
+  { code: "inappropriate_text", entities: ["profile"], ru: "Неприличный или оскорбительный текст", kg: "Адепсиз же кордогон текст" },
+  { code: "contacts_in_text", entities: ["profile"], ru: "Контакты, соцсети или мессенджеры в тексте", kg: "Текстте байланыштар, соцтармактар же мессенджерлер" },
+  { code: "false_information", entities: ["profile"], ru: "Недостоверные данные", kg: "Чындыкка дал келбеген маалымат" },
+  { code: "not_for_nikah", entities: ["profile"], ru: "Цель знакомства — не никах", kg: "Таанышуунун максаты — нике эмес" },
+  { code: "incomplete_profile", entities: ["profile"], ru: "Анкета заполнена не полностью", kg: "Анкета толук толтурулган эмес" },
+  { code: "immodest_photo", entities: ["photo"], ru: "Нескромная одежда или поза", kg: "Адепсиз кийим же абал" },
+  { code: "face_not_visible", entities: ["photo"], ru: "Лицо не видно чётко", kg: "Жүзү так көрүнбөйт" },
+  { code: "other_people", entities: ["photo"], ru: "На фото есть другие люди", kg: "Сүрөттө башка адамдар бар" },
+  { code: "filters_or_masks", entities: ["photo"], ru: "Фильтры или маски", kg: "Фильтрлер же маскалар" },
+  { code: "not_own_photo", entities: ["photo", "verification"], ru: "Чужое фото", kg: "Башка адамдын сүрөтү" },
+  { code: "low_quality", entities: ["photo", "verification"], ru: "Плохое качество изображения", kg: "Сүрөттүн сапаты начар" },
+  { code: "gesture_mismatch", entities: ["verification"], ru: "Жест не совпадает с заданным", kg: "Жаңсоо берилгенге дал келбейт" },
+  { code: "face_mismatch", entities: ["verification"], ru: "Лицо не совпадает с фото анкеты", kg: "Жүзү анкетадагы сүрөткө дал келбейт" },
+  { code: "document_unreadable", entities: ["verification"], ru: "Документ нечитаем", kg: "Документ окулбайт" },
+  { code: "other", entities: ["profile", "photo", "verification"], ru: "Другое", kg: "Башка" },
+];
+
 async function main() {
   for (const l of LANGUAGES) {
     await prisma.language.upsert({ where: { code: l.code }, update: {}, create: l });
@@ -291,6 +311,21 @@ async function main() {
       update: {},
       create: { counterCode: code, minimumThreshold: 100, isEnabled: false },
     });
+  }
+
+  for (const [i, r] of REJECTION_REASONS.entries()) {
+    const reason = await prisma.rejectionReason.upsert({
+      where: { code: r.code },
+      update: {},
+      create: { code: r.code, entityTypes: r.entities, sortOrder: i + 1 },
+    });
+    for (const languageCode of ["ru", "kg"] as const) {
+      await prisma.rejectionReasonTranslation.upsert({
+        where: { reasonId_languageCode: { reasonId: reason.id, languageCode } },
+        update: {},
+        create: { reasonId: reason.id, languageCode, name: r[languageCode] },
+      });
+    }
   }
 
   await seedFaq();

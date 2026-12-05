@@ -155,17 +155,21 @@ model ModerationQueue {
 
 /// Решение всегда имеет автора и время (NOT NULL).
 model ModerationDecision {
-  id          String                   @id @default(uuid(7)) @db.Uuid
-  queueItemId String?                  @map("queue_item_id") @db.Uuid
-  entityType  ModerationEntityType     @map("entity_type")
-  entityId    String                   @map("entity_id") @db.Uuid
-  result      ModerationDecisionResult
-  reason      String?
-  moderatorId String                   @map("moderator_id") @db.Uuid
-  createdAt   DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                String                   @id @default(uuid(7)) @db.Uuid
+  queueItemId       String?                  @map("queue_item_id") @db.Uuid
+  entityType        ModerationEntityType     @map("entity_type")
+  entityId          String                   @map("entity_id") @db.Uuid
+  result            ModerationDecisionResult
+  /// Комментарий модератора (обязателен при отказе)
+  reason            String?
+  /// Причина из справочника (обязательна при отказе)
+  rejectionReasonId String?                  @map("rejection_reason_id") @db.Uuid
+  moderatorId       String                   @map("moderator_id") @db.Uuid
+  createdAt         DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  queueItem ModerationQueue? @relation(fields: [queueItemId], references: [id], onDelete: SetNull)
-  moderator User             @relation(fields: [moderatorId], references: [id])
+  queueItem       ModerationQueue? @relation(fields: [queueItemId], references: [id], onDelete: SetNull)
+  moderator       User             @relation(fields: [moderatorId], references: [id])
+  rejectionReason RejectionReason? @relation(fields: [rejectionReasonId], references: [id])
 
   @@index([entityType, entityId])
   @@index([moderatorId, createdAt])
