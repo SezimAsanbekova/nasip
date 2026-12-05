@@ -58,3 +58,40 @@ model FeatureFlag {
 
   @@map("feature_flags")
 }
+
+enum ForbiddenWordCategory {
+  profanity // мат
+  sexual // пошлость, домогательства
+  insult // оскорбления, угрозы
+  nationalism // дискриминация по национальности
+  scam // деньги, мошенничество
+  contacts // передача контактов, встреча наедине
+}
+
+enum ForbiddenWordSeverity {
+  gross // грубое: сообщение не доставляется, автоблокировка 72 ч (ТЗ 3.11)
+  borderline // пограничное: задержка и проверка модератором
+}
+
+/// Словарь запрещённых слов — первый, быстрый этап AI-модерации (ТЗ 3.11).
+/// Редактирует администратор; включает транслит и обходы вроде «х@рам».
+model ForbiddenWord {
+  id          String                @id @default(uuid(7)) @db.Uuid
+  phrase      String                @db.VarChar(200)
+  /// ky, ru, uz, translit; NULL — для всех языков
+  language    String?               @db.VarChar(10)
+  category    ForbiddenWordCategory
+  severity    ForbiddenWordSeverity @default(gross)
+  /// Фраза — регулярное выражение (для обходов с заменой букв)
+  isRegex     Boolean               @default(false) @map("is_regex")
+  isActive    Boolean               @default(true) @map("is_active")
+  createdById String?               @map("created_by") @db.Uuid
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([phrase, language])
+  @@index([isActive, category])
+  @@map("forbidden_words")
+}

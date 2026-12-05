@@ -60,7 +60,7 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
   if (!hasLocale(lang)) notFound();
 
   return (
-    <html lang={htmlLang[lang]} className={`${manrope.variable} ${inter.variable}`}>
+    <html lang={htmlLang[lang]} className={`${manrope.variable} ${inter.variable}`} data-scroll-behavior="smooth">
       <body className="min-h-screen">{children}</body>
     </html>
   );

@@ -69,14 +69,13 @@ function waitingFor(date: Date, locale: string) {
 }
 
 async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Promise<Search>; t: Texts }) {
-  const admin = await requireAdmin(lang);
+  const admin = await requireAdmin(lang, "moderation");
   const f = parseFilters(await searchParams);
   const viewer = { id: admin.id, genderId: admin.genderId };
   const [counts, { rows, total }] = await Promise.all([getQueueCounts(viewer), listQueue(f, viewer)]);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const locale = htmlLang[lang];
   const num = new Intl.NumberFormat(locale);
-  const linkable = f.tab !== "appeal";
 
   return (
     <div className="space-y-5">
@@ -140,9 +139,6 @@ async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Pr
         ) : null}
       </div>
 
-      {f.tab === "verification" || f.tab === "message" || f.tab === "report" || f.tab === "appeal" ? (
-        <p className="text-sm text-muted">{t.later}</p>
-      ) : null}
 
       {rows.length === 0 ? (
         <div className="rounded-3xl border border-line bg-white px-6 py-14 text-center">
@@ -187,13 +183,18 @@ async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Pr
             );
             return (
               <li key={row.id}>
-                {linkable ? (
-                  <Link href={`/${lang}/admin/moderation/${row.id}`} className="block transition-colors hover:bg-blush/60">
-                    {content}
-                  </Link>
-                ) : (
-                  content
-                )}
+                <Link
+                  href={
+                    f.tab === "report"
+                      ? `/${lang}/admin/reports/${row.entityId}`
+                      : f.tab === "appeal"
+                        ? `/${lang}/admin/moderation/appeals/${row.entityId}`
+                        : `/${lang}/admin/moderation/${row.id}`
+                  }
+                  className="block transition-colors hover:bg-blush/60"
+                >
+                  {content}
+                </Link>
               </li>
             );
           })}

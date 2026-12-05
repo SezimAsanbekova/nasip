@@ -1,5 +1,6 @@
 import { canViewSensitive } from "@/lib/admin/moderation";
 import { getAdminIdentity } from "@/lib/auth/admin";
+import { canAccessSection } from "@/lib/auth/permissions";
 import { prisma } from "@/lib/prisma";
 import { readObject, sniffImageType } from "@/lib/storage";
 
@@ -12,7 +13,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function GET(_request: Request, { params }: RouteContext<"/api/admin/photos/[id]">) {
   const { id } = await params;
   const admin = await getAdminIdentity();
-  if (!admin) return new Response(null, { status: 401 });
+  if (!admin || !canAccessSection(admin.role, "moderation")) return new Response(null, { status: 401 });
   if (!UUID_RE.test(id)) return new Response(null, { status: 404 });
 
   const photo = await prisma.profilePhoto.findUnique({

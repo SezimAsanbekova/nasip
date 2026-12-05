@@ -41,6 +41,7 @@ model User {
   bannedIdentifiers     BannedIdentifier[]
   authChallenges        AuthChallenge[]
   staffProfile          StaffProfile?
+  forbiddenWordsAdded   ForbiddenWord[]
 
   // --- анкета ---
   profile                 Profile?

@@ -27,6 +27,7 @@ export type AdminLoginError =
   | "invalid_credentials"
   | "locked"
   | "telegram_not_configured"
+  | "telegram_not_linked"
   | "telegram_failed"
   | "cooldown"
   | "too_many"
@@ -65,15 +66,23 @@ async function findAdminCandidate(email: string) {
 }
 
 /** Новый код: создать challenge, отправить в Telegram, выдать cookie промежуточного шага. */
+/**
+ * Куда слать код: администратору — на ADMIN_TELEGRAM_USER_ID из system_settings,
+ * модератору — в его привязанный Telegram (telegram_accounts, задаёт администратор).
+ */
+async function telegramChatFor(userId: string): Promise<string | null> {
+  if ((await resolveAuthRole(userId)) === "admin") return getSettingString("ADMIN_TELEGRAM_USER_ID");
+  const account = await prisma.telegramAccount.findUnique({ where: { userId }, select: { telegramUserId: true, isActive: true } });
+  return account?.isActive ? account.telegramUserId : null;
+}
+
 async function sendLoginCode(userId: string, lang: Locale, meta: RequestMeta): Promise<AdminLoginState | null> {
-  const [botToken, chatId] = await Promise.all([
-    getSettingString("ADMIN_TELEGRAM_BOT_TOKEN"),
-    getSettingString("ADMIN_TELEGRAM_USER_ID"),
-  ]);
-  if (!botToken || !chatId) {
-    console.error("[admin-login] ADMIN_TELEGRAM_BOT_TOKEN or ADMIN_TELEGRAM_USER_ID is empty in system_settings");
+  const [botToken, chatId] = await Promise.all([getSettingString("ADMIN_TELEGRAM_BOT_TOKEN"), telegramChatFor(userId)]);
+  if (!botToken) {
+    console.error("[admin-login] ADMIN_TELEGRAM_BOT_TOKEN is empty in system_settings");
     return { step: "credentials", error: "telegram_not_configured" };
   }
+  if (!chatId) return { step: "credentials", error: "telegram_not_linked" };
 
   const issued = await issueChallenge(userId, "admin_login", meta);
   if (!issued.ok) {
@@ -111,8 +120,9 @@ async function submitCredentials(lang: Locale, formData: FormData): Promise<Admi
 
   const passwordOk = await verifyPassword(user?.passwordHash ?? null, password);
   // Не админ, заблокирован или неверный пароль — один и тот же ответ: не раскрываем, что есть в базе
-  const isAdmin = user && passwordOk && user.status === "active" && (await resolveAuthRole(user.id)) === "admin";
-  if (!user || !isAdmin) {
+  // Вход в панель — только для сотрудников (админ, модератор)
+  const isStaff = user && passwordOk && user.status === "active" && (await resolveAuthRole(user.id)) !== "user";
+  if (!user || !isStaff) {
     await recordLoginFailure({ userId: user?.id, ipAddress: meta.ipAddress });
     return { step: "credentials", error: "invalid_credentials", email };
   }
@@ -156,16 +166,17 @@ async function submitCode(lang: Locale, formData: FormData, email?: string): Pro
 
   // Пока ждали код, аккаунт могли заблокировать или снять роль
   const user = await prisma.user.findUnique({ where: { id: challenge.userId }, select: { status: true } });
-  if (user?.status !== "active" || (await resolveAuthRole(challenge.userId)) !== "admin") {
+  const role = await resolveAuthRole(challenge.userId);
+  if (user?.status !== "active" || role === "user") {
     store.delete(ADMIN_CHALLENGE_COOKIE);
     return { step: "credentials", error: "invalid_credentials", email };
   }
 
-  await issueSession(challenge.userId, "admin", meta);
+  await issueSession(challenge.userId, role, meta);
   await prisma.user.update({ where: { id: challenge.userId }, data: { lastLoginAt: new Date() } });
   await writeAudit({
     actorUserId: challenge.userId,
-    actorRole: "admin",
+    actorRole: role,
     action: "auth.admin_login",
     entityType: "user",
     entityId: challenge.userId,

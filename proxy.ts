@@ -62,14 +62,14 @@ async function resolveAuth(request: NextRequest): Promise<AuthState> {
 }
 
 /**
- * Куда пускать: админ — только в /admin (кроме страницы входа),
+ * Куда пускать: сотрудник (админ, модератор) — только в /admin (кроме страницы входа),
  * пользователь — никуда в /admin, гость — в /admin только на страницу входа.
  */
 function routeFor(claims: AccessClaims | null, locale: Locale, rest: string): string | null {
   const isAdminArea = rest === "/admin" || rest.startsWith("/admin/");
   const isAdminLogin = rest === "/admin/login" || rest.startsWith("/admin/login/");
 
-  if (claims?.role === "admin") {
+  if (claims?.role === "admin" || claims?.role === "moderator") {
     return !isAdminArea || isAdminLogin ? `/${locale}/admin` : null;
   }
   if (claims?.role === "user") {
@@ -103,7 +103,7 @@ export async function proxy(request: NextRequest) {
   if (!current) {
     const locale = detectLocale(request);
     const url = request.nextUrl.clone();
-    url.pathname = auth.claims?.role === "admin" ? `/${locale}/admin` : `/${locale}${pathname === "/" ? "" : pathname}`;
+    url.pathname = auth.claims?.role === "admin" || auth.claims?.role === "moderator" ? `/${locale}/admin` : `/${locale}${pathname === "/" ? "" : pathname}`;
     return applyAuthCookies(NextResponse.redirect(url), auth);
   }
 

@@ -2,11 +2,13 @@
 
 import { redirect } from "next/navigation";
 import { canViewSensitive, findNextItem, LOCK_MINUTES } from "@/lib/admin/moderation";
+import { banUser, unbanUser } from "@/lib/admin/sanctions";
 import { writeAudit } from "@/lib/audit";
 import { getRequestMeta } from "@/lib/auth/request";
 import { requireAdmin, type AdminIdentity } from "@/lib/auth/admin";
 import type { ModerationDecisionResult, Prisma } from "@/lib/generated/prisma/client";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
+import { getDictionary } from "@/lib/i18n/dictionaries";
 import { prisma } from "@/lib/prisma";
 import { parseSnapshot, snapshotToProfileUpdate } from "@/lib/profile/snapshot";
 
@@ -39,7 +41,7 @@ async function assertCanAccess(admin: AdminIdentity, entityType: string, entityI
 /** Закрепить элемент за собой (если свободен или чужая блокировка истекла). */
 export async function claimAction(lang: string, id: string) {
   const locale = localeOf(lang);
-  const admin = await requireAdmin(locale);
+  const admin = await requireAdmin(locale, "moderation");
   const item = await prisma.moderationQueue.findUnique({ where: { id }, select: { entityType: true, entityId: true } });
   if (item && (await assertCanAccess(admin, item.entityType, item.entityId))) {
     await prisma.moderationQueue.updateMany({
@@ -57,7 +59,7 @@ export async function claimAction(lang: string, id: string) {
 /** Вернуть элемент в очередь без решения. */
 export async function releaseAction(lang: string, id: string, tab: string) {
   const locale = localeOf(lang);
-  const admin = await requireAdmin(locale);
+  const admin = await requireAdmin(locale, "moderation");
   await prisma.moderationQueue.updateMany({
     where: { id, assignedToId: admin.id, status: "in_progress" },
     data: { assignedToId: null, lockedAt: null, status: "pending" },
@@ -73,7 +75,7 @@ class DecisionConflict extends Error {}
  */
 export async function decideAction(lang: string, id: string, _prev: DecisionState, formData: FormData): Promise<DecisionState> {
   const locale = localeOf(lang);
-  const admin = await requireAdmin(locale);
+  const admin = await requireAdmin(locale, "moderation");
 
   const result = formData.get("result");
   if (result !== "approved" && result !== "rejected" && result !== "changes_requested") return { error: "invalid" };
@@ -85,13 +87,23 @@ export async function decideAction(lang: string, id: string, _prev: DecisionStat
   if (!item) return { error: "invalid" };
   if (item.status === "completed") return { error: "already_done" };
   if (item.assignedToId !== admin.id) return { error: "not_assigned" };
-  if (item.entityType !== "profile" && item.entityType !== "photo") return { error: "invalid" };
+  if (!["profile", "photo", "verification", "message"].includes(item.entityType)) return { error: "invalid" };
   if (result === "changes_requested" && item.entityType !== "profile") return { error: "invalid" };
+  // Блокировать сотрудника за сообщение может только администратор
+  if (item.entityType === "message" && result !== "approved" && formData.get("banAuthor") === "1" && admin.role !== "admin") {
+    const sender = await prisma.message.findUnique({ where: { id: item.entityId }, select: { senderUserId: true } });
+    if (sender?.senderUserId && (await prisma.userRole.count({ where: { userId: sender.senderUserId, revokedAt: null, role: { code: { in: ["admin", "super_admin", "moderator"] } } } }))) {
+      return { error: "forbidden" };
+    }
+  }
   if (!(await assertCanAccess(admin, item.entityType, item.entityId))) return { error: "forbidden" };
 
   let reason: { id: string; code: string } | null = null;
   let comment: string | null = null;
-  if (result !== "approved") {
+  if (result !== "approved" && item.entityType === "message") {
+    comment = String(formData.get("comment") ?? "").trim();
+    if (comment.length < COMMENT_MIN || comment.length > COMMENT_MAX) return { error: "comment_required" };
+  } else if (result !== "approved") {
     const reasonId = String(formData.get("reasonId") ?? "");
     reason = reasonId
       ? await prisma.rejectionReason.findFirst({
@@ -166,6 +178,57 @@ export async function decideAction(lang: string, id: string, _prev: DecisionStat
         return version.profile.userId;
       }
 
+      if (item.entityType === "verification") {
+        const v = await tx.userVerification.update({
+          where: { id: item.entityId },
+          data: {
+            status: result === "approved" ? "approved" : "rejected",
+            reviewedById: admin.id,
+            reviewedAt: now,
+            rejectionReason: comment,
+            // ТЗ 3.6: документ удаляется через 30 дней после проверки, остаётся только факт
+            expiresAt: new Date(now.getTime() + 30 * 86_400_000),
+          },
+          select: { userId: true, type: true },
+        });
+        if (result === "approved" && (v.type === "selfie" || v.type === "document")) {
+          await tx.profile.updateMany({ where: { userId: v.userId }, data: { isVerified: true } });
+        }
+        await tx.notification.create({
+          data: {
+            userId: v.userId,
+            notificationType: result === "approved" ? "verification_approved" : "verification_rejected",
+            titleKey: `notifications.verification.${result}.title`,
+            bodyKey: `notifications.verification.${result}.body`,
+            data: { type: v.type, reasonCode: reason?.code ?? null, comment },
+          },
+        });
+        return v.userId;
+      }
+
+      if (item.entityType === "message") {
+        const message = await tx.message.update({
+          where: { id: item.entityId },
+          data: { moderationStatus: result === "approved" ? "approved" : "blocked" },
+          select: { senderUserId: true },
+        });
+        // Решение человека по спорному случаю — разметка для статистики AI (ложные срабатывания)
+        await tx.messageModerationResult.updateMany({
+          where: { messageId: item.entityId, reviewedById: null },
+          data: { isFalsePositive: result === "approved", reviewedById: admin.id },
+        });
+        if (result !== "approved" && message.senderUserId) {
+          const sanctionId =
+            formData.get("banAuthor") === "1"
+              ? await banUser(tx, { userId: message.senderUserId, type: "temporary_ban", days: 3, reason: comment ?? "", issuedById: admin.id })
+              : null;
+          await tx.userViolation.create({
+            data: { userId: message.senderUserId, sanctionId, violationType: "chat_message", severity: sanctionId ? 2 : 1, detectedBy: "ai+moderator", entityType: "message", entityId: item.entityId },
+          });
+        }
+        return message.senderUserId ?? admin.id;
+      }
+
       const photo = await tx.profilePhoto.update({
         where: { id: item.entityId },
         data: { status: result === "approved" ? "approved" : "rejected" },
@@ -194,7 +257,7 @@ export async function decideAction(lang: string, id: string, _prev: DecisionStat
 
   await writeAudit({
     actorUserId: admin.id,
-    actorRole: "admin",
+    actorRole: admin.role,
     action: `moderation.${item.entityType}.${result}`,
     entityType: item.entityType,
     entityId: item.entityId,
@@ -204,7 +267,7 @@ export async function decideAction(lang: string, id: string, _prev: DecisionStat
   });
 
   // Сразу к следующему элементу той же вкладки — без возврата к списку
-  const next = await findNextItem(item.entityType, admin, id);
+  const next = await findNextItem(item.entityType as "profile" | "photo" | "verification" | "message", admin, id);
   if (next) {
     await prisma.moderationQueue.updateMany({
       where: { id: next, status: { not: "completed" }, OR: [{ assignedToId: null }, { assignedToId: admin.id }] },
@@ -213,4 +276,71 @@ export async function decideAction(lang: string, id: string, _prev: DecisionStat
     redirect(`/${locale}/admin/moderation/${next}?done=1`);
   }
   redirect(`/${locale}/admin/moderation?tab=${item.entityType}&done=1`);
+}
+
+/**
+ * Апелляция на блокировку или нарушение (ТЗ 3.11): одна на санкцию, ответ в течение 24 часов.
+ * Одобрение снимает санкцию.
+ */
+export async function decideAppealAction(lang: string, id: string, _prev: DecisionState, formData: FormData): Promise<DecisionState> {
+  const locale = localeOf(lang);
+  const admin = await requireAdmin(locale, "moderation");
+  const result = formData.get("result");
+  let decision = String(formData.get("comment") ?? "").trim();
+  if (result !== "approved" && result !== "rejected") return { error: "invalid" };
+
+  const appeal = await prisma.moderationAppeal.findUnique({
+    where: { id },
+    select: { status: true, userId: true, sanction: { select: { id: true, type: true } }, user: { select: { preferredLanguageCode: true } } },
+  });
+  // Удовлетворение можно без текста — пользователь получит стандартный ответ на своём языке
+  if (result === "approved" && !decision && appeal) {
+    const userLang = hasLocale(appeal.user.preferredLanguageCode) ? appeal.user.preferredLanguageCode : locale;
+    decision = (await getDictionary(userLang)).admin.moderation.item.appeal.approvedDefault;
+  }
+  if (decision.length < COMMENT_MIN || decision.length > COMMENT_MAX) return { error: "comment_required" };
+  if (!appeal) return { error: "invalid" };
+  if (appeal.status !== "pending") return { error: "already_done" };
+  if (appeal.userId === admin.id) return { error: "forbidden" };
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const closed = await tx.moderationAppeal.updateMany({
+        where: { id, status: "pending" },
+        data: { status: result, decision, reviewedById: admin.id, decidedAt: new Date() },
+      });
+      if (closed.count !== 1) throw new DecisionConflict();
+      if (result === "approved" && appeal.sanction) {
+        if (appeal.sanction.type === "temporary_ban" || appeal.sanction.type === "permanent_ban") {
+          await unbanUser(tx, { userId: appeal.userId, revokedById: admin.id });
+        } else {
+          await tx.userSanction.update({ where: { id: appeal.sanction.id }, data: { revokedAt: new Date(), revokedById: admin.id } });
+        }
+      }
+      await tx.notification.create({
+        data: {
+          userId: appeal.userId,
+          notificationType: "appeal_decided",
+          titleKey: `notifications.appeal.${result}.title`,
+          bodyKey: `notifications.appeal.${result}.body`,
+          data: { appealId: id, decision },
+        },
+      });
+    });
+  } catch (error) {
+    if (error instanceof DecisionConflict) return { error: "already_done" };
+    throw error;
+  }
+
+  await writeAudit({
+    actorUserId: admin.id,
+    actorRole: admin.role,
+    action: `appeal.${result}`,
+    entityType: "appeal",
+    entityId: id,
+    newValues: { userId: appeal.userId, sanctionId: appeal.sanction?.id ?? null },
+    reason: decision,
+    meta: await getRequestMeta(),
+  });
+  redirect(`/${locale}/admin/moderation?tab=appeal&done=1`);
 }

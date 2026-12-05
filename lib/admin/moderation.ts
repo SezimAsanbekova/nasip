@@ -27,6 +27,8 @@ export type QueueFilters = { tab: QueueTab; gender: 1 | 2 | null; priority: Prio
 
 export type QueueRow = {
   id: string;
+  /** ID объекта (жалобы, сообщения…) — для ссылок в профильные разделы */
+  entityId: string;
   priority: Priority;
   status: "pending" | "in_progress" | "completed";
   source: string | null;
@@ -98,7 +100,7 @@ export async function listQueue(f: QueueFilters, viewer: Viewer): Promise<{ rows
     const where = Prisma.sql`a.status::text = 'pending' ${f.gender ? Prisma.sql`AND p.gender_id = ${f.gender}` : Prisma.empty}`;
     const [rows, total] = await Promise.all([
       prisma.$queryRaw<QueueRow[]>(Prisma.sql`
-        SELECT a.id, 'normal' AS priority, 'pending' AS status, NULL AS source, a.created_at AS "createdAt",
+        SELECT a.id, a.id AS "entityId", 'normal' AS priority, 'pending' AS status, NULL AS source, a.created_at AS "createdAt",
                (a.created_at < now() - make_interval(hours => ${SLA_HOURS})) AS overdue,
                NULL AS "assigneeId", NULL AS "assigneeName", false AS "lockActive",
                p.first_name AS "subjectName", p.gender_id AS "subjectGender", left(a.text, 120) AS preview
@@ -116,7 +118,7 @@ export async function listQueue(f: QueueFilters, viewer: Viewer): Promise<{ rows
   const where = Prisma.sql`q.entity_type::text = ${entity} AND ${OPEN} ${visibility(entity, viewer)} ${filters(f)}`;
   const [rows, total] = await Promise.all([
     prisma.$queryRaw<QueueRow[]>(Prisma.sql`
-      SELECT q.id, q.priority::text AS priority, q.status::text AS status, q.source, q.created_at AS "createdAt",
+      SELECT q.id, q.entity_id AS "entityId", q.priority::text AS priority, q.status::text AS status, q.source, q.created_at AS "createdAt",
              coalesce(q.due_at, q.created_at + make_interval(hours => ${SLA_HOURS})) < now() AS overdue,
              q.assigned_to AS "assigneeId", coalesce(sp.display_name, au.email) AS "assigneeName",
              (q.assigned_to IS NOT NULL AND q.locked_at > now() - make_interval(mins => ${LOCK_MINUTES})) AS "lockActive",
@@ -196,6 +198,21 @@ export type QueueItem =
       ai: { source: string; verdict: string; score: number | null; labels: unknown; createdAt: Date }[];
       duplicates: number;
       otherPhotos: PhotoInfo[];
+    }
+  | {
+      kind: "verification";
+      base: QueueItemBase;
+      subject: Subject | null;
+      verification: { id: string; type: "phone" | "email" | "selfie" | "document"; status: string; hasFile: boolean; createdAt: Date };
+      primaryPhotoId: string | null;
+    }
+  | {
+      kind: "message";
+      base: QueueItemBase;
+      subject: Subject | null;
+      message: { id: string; body: string; status: string; createdAt: Date; senderUserId: string | null };
+      ai: { id: string; source: string; verdict: string; score: number | null; categories: unknown; processingMs: number | null }[];
+      context: { body: string; mine: boolean; createdAt: Date }[];
     }
   | { kind: "unsupported"; base: QueueItemBase; entityType: ModerationEntityType };
 
@@ -360,7 +377,76 @@ export async function getQueueItem(id: string, viewer: Viewer, lang: Locale): Pr
     };
   }
 
+  if (row.entityType === "verification") {
+    const v = await prisma.userVerification.findUnique({
+      where: { id: row.entityId },
+      select: { id: true, type: true, status: true, storageKey: true, createdAt: true, user: { select: { profile: { select: subjectSelect } } } },
+    });
+    if (!v) return null;
+    const subject = v.user.profile ? toSubject(v.user.profile) : null;
+    if (!canViewSensitive(viewer, subject?.genderId ?? null)) return { kind: "forbidden", base };
+    const primary = subject
+      ? await prisma.profilePhoto.findFirst({ where: { profileId: subject.profileId, isPrimary: true, deletedAt: null }, select: { id: true } })
+      : null;
+    return {
+      kind: "verification",
+      base,
+      subject,
+      verification: { id: v.id, type: v.type, status: v.status, hasFile: Boolean(v.storageKey), createdAt: v.createdAt },
+      primaryPhotoId: primary?.id ?? null,
+    };
+  }
+
+  if (row.entityType === "message") {
+    const m = await prisma.message.findUnique({
+      where: { id: row.entityId },
+      select: {
+        id: true,
+        chatId: true,
+        body: true,
+        moderationStatus: true,
+        createdAt: true,
+        senderUserId: true,
+        moderationResults: { orderBy: { createdAt: "desc" }, select: { id: true, source: true, verdict: true, score: true, categories: true, processingMs: true } },
+      },
+    });
+    if (!m) return null;
+    const profile = m.senderUserId ? await prisma.profile.findUnique({ where: { userId: m.senderUserId }, select: subjectSelect }) : null;
+    // Только ближайший контекст спорного сообщения (по 3 до и после) — не вся переписка
+    const [before, after] = await Promise.all([
+      prisma.message.findMany({ where: { chatId: m.chatId, createdAt: { lt: m.createdAt }, deletedAt: null }, orderBy: { createdAt: "desc" }, take: 3, select: { body: true, senderUserId: true, createdAt: true } }),
+      prisma.message.findMany({ where: { chatId: m.chatId, createdAt: { gt: m.createdAt }, deletedAt: null }, orderBy: { createdAt: "asc" }, take: 3, select: { body: true, senderUserId: true, createdAt: true } }),
+    ]);
+    const context = [...before.reverse(), ...after].map((c) => ({ body: c.body, mine: c.senderUserId === m.senderUserId, createdAt: c.createdAt }));
+    return {
+      kind: "message",
+      base,
+      subject: profile ? toSubject(profile) : null,
+      message: { id: m.id, body: m.body, status: m.moderationStatus, createdAt: m.createdAt, senderUserId: m.senderUserId },
+      ai: m.moderationResults.map((r) => ({ ...r, score: r.score === null ? null : Number(r.score) })),
+      context,
+    };
+  }
+
   return { kind: "unsupported", base, entityType: row.entityType };
+}
+
+export async function getAppeal(id: string) {
+  return prisma.moderationAppeal.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      text: true,
+      status: true,
+      decision: true,
+      decidedAt: true,
+      createdAt: true,
+      user: { select: { id: true, email: true, phone: true, status: true, profile: { select: { firstName: true } } } },
+      reviewedBy: { select: { email: true, staffProfile: { select: { displayName: true } } } },
+      sanction: { select: { id: true, type: true, reason: true, startsAt: true, endsAt: true, revokedAt: true } },
+      violation: { select: { violationType: true, severity: true, detectedBy: true, createdAt: true } },
+    },
+  });
 }
 
 /** Следующий свободный элемент той же вкладки — чтобы модератор шёл по очереди без возврата к списку. */

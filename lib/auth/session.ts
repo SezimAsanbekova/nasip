@@ -18,6 +18,7 @@ import {
 /** Срок жизни сессии (refresh-токена): у админа короче — меньше окно для угона. */
 export const SESSION_TTL_SECONDS: Record<AuthRole, number> = {
   admin: 12 * 60 * 60,
+  moderator: 12 * 60 * 60,
   user: 30 * 24 * 60 * 60,
 };
 
@@ -32,13 +33,15 @@ const cookieBase = {
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-/** Роль для токена — по активным ролям пользователя в БД. */
+/** Роль для токена — по активным ролям пользователя в БД (старшая роль побеждает). */
 export async function resolveAuthRole(userId: string): Promise<AuthRole> {
-  const adminRole = await prisma.userRole.findFirst({
-    where: { userId, revokedAt: null, role: { code: { in: [...ADMIN_ROLE_CODES] } } },
-    select: { id: true },
+  const roles = await prisma.userRole.findMany({
+    where: { userId, revokedAt: null, role: { code: { in: [...ADMIN_ROLE_CODES, "moderator"] } } },
+    select: { role: { select: { code: true } } },
   });
-  return adminRole ? "admin" : "user";
+  const codes = new Set(roles.map((r) => r.role.code));
+  if (ADMIN_ROLE_CODES.some((c) => codes.has(c))) return "admin";
+  return codes.has("moderator") ? "moderator" : "user";
 }
 
 /** Создаёт сессию и выдаёт токены в httpOnly-cookie. Только в Server Action / Route Handler. */

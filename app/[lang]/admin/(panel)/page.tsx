@@ -199,7 +199,8 @@ async function Dashboard({ lang, searchParams, t }: { lang: Locale; searchParams
           <KpiTile icon={UsersIcon} label={t.kpis.activeUsers} value={big(data.activeUsers)}>
             <p className="mt-2 text-xs font-medium text-muted">{t.kpis.activeHint}</p>
           </KpiTile>
-          {data.kpis.map((k) => {
+          {/* Модератору — статистика частично (ТЗ 2.2): без финансов */}
+          {data.kpis.filter((k) => admin.role === "admin" || k.metric !== "revenue").map((k) => {
             const value = k.metric === "revenue" ? k.value / 100 : k.value;
             const previous = k.metric === "revenue" ? k.previous / 100 : k.previous;
             return (

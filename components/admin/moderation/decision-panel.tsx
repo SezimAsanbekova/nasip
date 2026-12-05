@@ -33,12 +33,19 @@ export function DecisionPanel({
   allowChanges,
   disabled,
   t,
+  labels,
+  banAuthorLabel,
 }: {
   action: DecideAction;
+  /** Пустой список — причина не нужна (только комментарий) */
   reasons: Reason[];
   allowChanges: boolean;
   disabled: boolean;
   t: Texts;
+  /** Свои подписи кнопок (для сообщений и апелляций) */
+  labels?: { approve?: string; reject?: string; rejectTitle?: string; commentHint?: string };
+  /** Показать флажок «заблокировать автора» */
+  banAuthorLabel?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, initial);
   const [mode, setMode] = useState<"rejected" | "changes_requested" | null>(null);
@@ -63,7 +70,7 @@ export function DecisionPanel({
               className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-3 font-bold text-white shadow-lg shadow-emerald-600/20 transition-colors hover:bg-emerald-700 disabled:pointer-events-none disabled:opacity-50"
             >
               <CheckIcon className="h-5 w-5" strokeWidth={2.4} />
-              {t.approve}
+              {labels?.approve ?? t.approve}
             </button>
           </form>
           {allowChanges ? (
@@ -83,14 +90,15 @@ export function DecisionPanel({
             className="flex w-full items-center justify-center gap-2 rounded-full border border-red-200 bg-white px-5 py-3 font-bold text-red-700 transition-colors hover:bg-red-50 disabled:pointer-events-none disabled:opacity-50"
           >
             <BanIcon className="h-5 w-5" strokeWidth={2} />
-            {t.reject}
+            {labels?.reject ?? t.reject}
           </button>
         </div>
       ) : (
         <form action={formAction} className="space-y-4 rounded-2xl border border-line bg-white p-4">
           <input type="hidden" name="result" value={mode} />
-          <p className="font-display text-lg font-semibold text-navy">{mode === "rejected" ? t.rejectTitle : t.changesTitle}</p>
+          <p className="font-display text-lg font-semibold text-navy">{mode === "rejected" ? (labels?.rejectTitle ?? t.rejectTitle) : t.changesTitle}</p>
 
+          {reasons.length > 0 ? (
           <fieldset>
             <legend className="mb-2 text-sm font-semibold text-navy">{t.reason}</legend>
             <div className="space-y-1.5">
@@ -102,6 +110,7 @@ export function DecisionPanel({
               ))}
             </div>
           </fieldset>
+          ) : null}
 
           <div>
             <label htmlFor="decision-comment" className="mb-1.5 block text-sm font-semibold text-navy">
@@ -117,8 +126,15 @@ export function DecisionPanel({
               aria-describedby="decision-comment-hint"
               className="w-full rounded-2xl border border-line px-4 py-3 text-sm text-navy outline-none transition focus:border-rose focus:ring-4 focus:ring-rose/15"
             />
-            <p id="decision-comment-hint" className="mt-1 text-xs text-muted">{t.commentHint}</p>
+            <p id="decision-comment-hint" className="mt-1 text-xs text-muted">{labels?.commentHint ?? t.commentHint}</p>
           </div>
+
+          {banAuthorLabel && mode === "rejected" ? (
+            <label className="flex items-center gap-2 text-sm font-semibold text-navy">
+              <input type="checkbox" name="banAuthor" value="1" className="accent-rose" />
+              {banAuthorLabel}
+            </label>
+          ) : null}
 
           <div className="flex gap-2">
             <button

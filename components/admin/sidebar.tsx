@@ -13,31 +13,32 @@ import {
   UsersIcon,
   WalletIcon,
 } from "@/components/landing/icons";
+import { canAccessSection, type StaffRole } from "@/lib/auth/permissions";
 import type { Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
 
 type NavKey = keyof Dictionary["admin"]["panel"]["nav"];
 type Item = { key: NavKey; icon: ComponentType<SVGProps<SVGSVGElement>>; path?: string };
 
-/** Разделы админки по ТЗ 3.15–3.16. Без path — ещё не реализованы. */
+/** Разделы админки по ТЗ 3.15–3.16. Видны только разделы, доступные роли сотрудника. */
 const ITEMS: Item[] = [
   { key: "dashboard", icon: ChartIcon, path: "/admin" },
   { key: "moderation", icon: ShieldCheckIcon, path: "/admin/moderation" },
-  { key: "users", icon: UsersIcon },
-  { key: "reports", icon: FlagIcon },
-  { key: "content", icon: DocumentIcon },
-  { key: "finance", icon: WalletIcon },
-  { key: "settings", icon: GearIcon },
-  { key: "audit", icon: ListIcon },
+  { key: "users", icon: UsersIcon, path: "/admin/users" },
+  { key: "reports", icon: FlagIcon, path: "/admin/reports" },
+  { key: "content", icon: DocumentIcon, path: "/admin/content" },
+  { key: "finance", icon: WalletIcon, path: "/admin/finance" },
+  { key: "settings", icon: GearIcon, path: "/admin/settings" },
+  { key: "audit", icon: ListIcon, path: "/admin/audit" },
 ];
 
-export function AdminNav({ lang, t }: { lang: Locale; t: Dictionary["admin"]["panel"] }) {
+export function AdminNav({ lang, role, t }: { lang: Locale; role: StaffRole; t: Dictionary["admin"]["panel"] }) {
   // Сегмент после /admin: null — дашборд, "users" — /admin/users и т.д.
   const active = (useSelectedLayoutSegment() ?? "dashboard") as NavKey;
   return (
     <nav aria-label={t.menu}>
       <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-        {ITEMS.map(({ key, icon: Icon, path }) => {
+        {ITEMS.filter((item) => canAccessSection(role, item.key)).map(({ key, icon: Icon, path }) => {
           const isActive = key === active;
           const base = "flex shrink-0 items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors";
           return (

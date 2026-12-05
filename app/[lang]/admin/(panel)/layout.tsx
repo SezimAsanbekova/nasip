@@ -7,7 +7,7 @@ import { LogoMark } from "@/components/landing/header";
 import { LogoutIcon, ShieldCheckIcon } from "@/components/landing/icons";
 import { requireAdmin } from "@/lib/auth/admin";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
-import { getDictionary } from "@/lib/i18n/dictionaries";
+import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { adminLogoutAction } from "../login/actions";
 
 export async function generateMetadata({ params }: LayoutProps<"/[lang]/admin">): Promise<Metadata> {
@@ -17,12 +17,18 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]/admin">)
   return { title: dict.admin.meta.panelTitle, robots: { index: false, follow: false } };
 }
 
+async function RoleNav({ lang, t }: { lang: Locale; t: Dictionary["admin"]["panel"] }) {
+  const admin = await requireAdmin(lang);
+  return <AdminNav lang={lang} role={admin.role} t={t} />;
+}
+
 /** Аккаунт и выход читают сессию — стримятся отдельно, не задерживая оболочку. */
-async function AccountMenu({ lang, logoutLabel }: { lang: Locale; logoutLabel: string }) {
+async function AccountMenu({ lang, logoutLabel, roleLabels }: { lang: Locale; logoutLabel: string; roleLabels: Record<"admin" | "moderator", string> }) {
   const admin = await requireAdmin(lang);
   return (
     <div className="flex items-center gap-2 sm:gap-3">
-      <span className="hidden max-w-56 truncate text-sm font-semibold text-navy/80 md:block">{admin.email}</span>
+      <span className="hidden max-w-56 truncate text-sm font-semibold text-navy/80 md:block">{admin.displayName ?? admin.email}</span>
+      <span className="hidden rounded-full bg-blush px-2.5 py-1 text-xs font-bold text-rose sm:inline">{roleLabels[admin.role]}</span>
       <form action={adminLogoutAction.bind(null, lang)}>
         <button
           type="submit"
@@ -60,7 +66,7 @@ export default async function AdminPanelLayout({ children, params }: LayoutProps
           <div className="flex items-center gap-2 sm:gap-3">
             <AdminLangSwitch lang={lang} path="/admin" label={dict.nav.langLabel} />
             <Suspense fallback={<span className="h-9 w-24 animate-pulse rounded-full bg-blush" />}>
-              <AccountMenu lang={lang} logoutLabel={t.logout} />
+              <AccountMenu lang={lang} logoutLabel={t.logout} roleLabels={t.roles} />
             </Suspense>
           </div>
         </div>
@@ -68,7 +74,9 @@ export default async function AdminPanelLayout({ children, params }: LayoutProps
 
       <div className="mx-auto max-w-7xl gap-8 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[15rem_1fr] lg:py-8">
         <aside className="mb-6 lg:sticky lg:top-24 lg:mb-0 lg:self-start">
-          <AdminNav lang={lang} t={t} />
+          <Suspense fallback={<div className="h-80 animate-pulse rounded-3xl bg-blush/60" />}>
+            <RoleNav lang={lang} t={t} />
+          </Suspense>
         </aside>
         <main className="min-w-0">{children}</main>
       </div>

@@ -5,7 +5,7 @@
 import { jwtVerify, SignJWT } from "jose";
 
 /** Кто вошёл: определяет, какая часть сайта доступна. */
-export type AuthRole = "admin" | "user";
+export type AuthRole = "admin" | "moderator" | "user";
 
 export type AccessClaims = { userId: string; sessionId: string; role: AuthRole };
 export type ChallengeClaims = { challengeId: string; userId: string };
@@ -63,7 +63,7 @@ export function signAccessToken({ userId, sessionId, role }: AccessClaims) {
 export async function verifyAccessToken(token: string | undefined): Promise<AccessClaims | null> {
   const payload = await verify(token, "access");
   if (!payload?.sub || typeof payload.sid !== "string") return null;
-  if (payload.role !== "admin" && payload.role !== "user") return null;
+  if (payload.role !== "admin" && payload.role !== "moderator" && payload.role !== "user") return null;
   return { userId: payload.sub, sessionId: payload.sid, role: payload.role };
 }
 
