@@ -6,6 +6,8 @@
  * утверждения; меняются админом в system_settings без релиза.
  */
 import "dotenv/config";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "../lib/generated/prisma/client";
 
@@ -235,6 +237,36 @@ const REJECTION_REASONS: { code: string; entities: ReasonEntity[]; ru: string; k
   { code: "other", entities: ["profile", "photo", "verification"], ru: "Другое", kg: "Башка" },
 ];
 
+/**
+ * Правила и политика конфиденциальности (тексты — prisma/content/*.txt; «## » — заголовок
+ * раздела). Создаются только если страницы ещё нет: правки админа в разделе «Контент»
+ * повторный seed не затирает.
+ */
+const CONTENT_PAGES = [
+  { slug: "rules", title: { ru: "Правила платформы", kg: "Платформанын эрежелери" } },
+  { slug: "privacy", title: { ru: "Политика обработки персональных данных", kg: "Жеке маалыматтарды иштетүү саясаты" } },
+] as const;
+
+async function seedContentPages() {
+  for (const page of CONTENT_PAGES) {
+    if (await prisma.contentPage.findUnique({ where: { slug: page.slug }, select: { id: true } })) continue;
+    await prisma.contentPage.create({
+      data: {
+        slug: page.slug,
+        pageType: page.slug,
+        isPublished: true,
+        translations: {
+          create: (["ru", "kg"] as const).map((languageCode) => ({
+            languageCode,
+            title: page.title[languageCode],
+            content: readFileSync(join(__dirname, "content", `${page.slug}.${languageCode}.txt`), "utf8").trim(),
+          })),
+        },
+      },
+    });
+  }
+}
+
 async function main() {
   for (const l of LANGUAGES) {
     await prisma.language.upsert({ where: { code: l.code }, update: {}, create: l });
@@ -329,6 +361,7 @@ async function main() {
   }
 
   await seedFaq();
+  await seedContentPages();
 
   console.log("Seed completed");
 }

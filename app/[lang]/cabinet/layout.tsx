@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]/cabinet"
 /** Имя читает сессию — стримится отдельно, не задерживая оболочку. */
 async function AccountName({ lang }: { lang: Locale }) {
   const user = await requireUser(lang);
-  return <span className="hidden max-w-48 truncate text-sm font-semibold text-navy/80 sm:block">{user.firstName ?? user.phone}</span>;
+  return <span className="hidden max-w-48 truncate text-sm font-semibold text-navy/80 sm:block">{user.firstName ?? user.email ?? user.phone}</span>;
 }
 
 export default async function CabinetLayout({ children, params }: LayoutProps<"/[lang]/cabinet">) {

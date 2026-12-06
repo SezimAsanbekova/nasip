@@ -63,12 +63,11 @@ export function ForgotForm({ action, t, lang, placeholder, passwordLabels }: { a
           </div>
           <div>
             <FieldLabel htmlFor="reset-password">{t.password}</FieldLabel>
-            <PasswordInput id="reset-password" name="password" autoComplete="new-password" minLength={8} labels={passwordLabels} invalid={state.error === "password"} />
-            <p className="mt-1.5 text-xs text-muted">{t.passwordHint}</p>
+            <PasswordInput id="reset-password" name="password" autoComplete="new-password" labels={passwordLabels} invalid={state.error === "password"} />
           </div>
           <div>
             <FieldLabel htmlFor="reset-password2">{t.password2}</FieldLabel>
-            <PasswordInput id="reset-password2" name="password2" autoComplete="new-password" minLength={8} labels={passwordLabels} invalid={state.error === "mismatch"} />
+            <PasswordInput id="reset-password2" name="password2" autoComplete="new-password" labels={passwordLabels} invalid={state.error === "mismatch"} />
           </div>
           {alert}
           {state.notice === "resent" && !error ? <FormNotice>{t.resent}</FormNotice> : null}

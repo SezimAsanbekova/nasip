@@ -43,7 +43,18 @@ export async function ContentPage({ slug, langParam }: { slug: ContentSlug; lang
         <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{page?.title ?? dict.footer.links[slug]}</h1>
         {updated ? <p className="mt-2 text-sm text-muted">{t.updated.replace("{date}", updated)}</p> : null}
         <div className="mt-8 space-y-4 leading-relaxed text-navy/85">
-          {paragraphs.length ? paragraphs.map((p, i) => <p key={i} className="whitespace-pre-line">{p}</p>) : <p className="rounded-2xl bg-blush px-5 py-4 text-muted">{t.empty}</p>}
+          {paragraphs.length ? (
+            paragraphs.map((p, i) =>
+              // «## Заголовок» в тексте из админки — заголовок раздела
+              p.startsWith("## ") ? (
+                <h2 key={i} className="pt-4 font-display text-xl font-bold text-navy">{p.slice(3)}</h2>
+              ) : (
+                <p key={i} className="whitespace-pre-line">{p}</p>
+              ),
+            )
+          ) : (
+            <p className="rounded-2xl bg-blush px-5 py-4 text-muted">{t.empty}</p>
+          )}
         </div>
         <p className="mt-10">
           <Link href={`/${lang}`} className="text-sm font-semibold text-rose hover:text-rose-dark">← {t.back}</Link>

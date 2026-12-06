@@ -11,7 +11,7 @@ import { getAuth } from "./session";
 export type UserIdentity = {
   id: string;
   sessionId: string;
-  phone: string;
+  phone: string | null;
   email: string | null;
   preferredLanguageCode: string;
   firstName: string | null;

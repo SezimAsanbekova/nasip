@@ -11,6 +11,7 @@ import { resolveAuthRole } from "@/lib/auth/session";
 import { PASSWORD_RESET_COOKIE, signChallengeToken, verifyChallengeToken } from "@/lib/auth/tokens";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
+import { withoutBrand } from "@/lib/email/template";
 import { deliverMessage, type DeliveryChannel } from "@/lib/messaging";
 import { prisma } from "@/lib/prisma";
 
@@ -48,7 +49,9 @@ type Target = { userId: string; channel: DeliveryChannel; to: string };
 async function findTarget(identifier: { email: string } | { phone: string }): Promise<Target | null> {
   const user = await prisma.user.findUnique({ where: identifier, select: { id: true, status: true, phone: true, email: true } });
   if (!user || user.status !== "active" || (await resolveAuthRole(user.id)) !== "user") return null;
-  return "email" in identifier && user.email ? { userId: user.id, channel: "email", to: user.email } : { userId: user.id, channel: "sms", to: user.phone };
+  // Код уходит на почту; SMS — только старым аккаунтам без e-mail
+  if (user.email) return { userId: user.id, channel: "email", to: user.email };
+  return user.phone ? { userId: user.id, channel: "sms", to: user.phone } : null;
 }
 
 /** Отправить код. Неудачи (лимит, сбой доставки) наружу не показываем — ответ нейтральный. */
@@ -60,8 +63,16 @@ async function sendResetCode(target: Target, lang: Locale) {
     windowMinutes: 60,
   });
   if (!issued.ok) return null;
-  const t = (await getDictionary(lang)).forgot.message;
-  if (!(await deliverMessage({ channel: target.channel, to: target.to, subject: t.subject, text: t.code.replace("{code}", issued.code) }))) {
+  const dict = await getDictionary(lang);
+  const t = dict.forgot.message;
+  const sent = await deliverMessage({
+    channel: target.channel,
+    to: target.to,
+    subject: t.subject,
+    text: t.code.replace("{code}", issued.code),
+    email: { lang, title: t.title, intro: [t.intro], code: issued.code, note: t.note, footer: dict.email },
+  });
+  if (!sent) {
     await cancelChallenge(issued.challengeId);
     return null;
   }
@@ -134,9 +145,13 @@ async function confirmReset(lang: Locale, fd: FormData, prev: ResetState): Promi
   store.delete(PASSWORD_RESET_COOKIE);
 
   const verified = await prisma.authChallenge.findUnique({ where: { id: challenge.challengeId }, select: { channel: true } });
-  const t = (await getDictionary(lang)).forgot.message;
-  const channel: DeliveryChannel = verified?.channel === "email" && user.email ? "email" : "sms";
-  await deliverMessage({ channel, to: channel === "email" && user.email ? user.email : user.phone, subject: t.changedSubject, text: t.changed });
+  const dict = await getDictionary(lang);
+  const t = dict.forgot.message;
+  const channel: DeliveryChannel = (verified?.channel === "email" || !user.phone) && user.email ? "email" : "sms";
+  const to = channel === "email" ? user.email : user.phone;
+  if (to) {
+    await deliverMessage({ channel, to, subject: t.changedSubject, text: t.changed, email: { lang, title: t.changedTitle, intro: [withoutBrand(t.changed)], footer: dict.email } });
+  }
   await writeAudit({ actorUserId: user.id, actorRole: "user", action: "auth.password_reset", entityType: "user", entityId: user.id, meta: await getRequestMeta() });
   return { step: "done" };
 }

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { GoogleButton } from "@/components/auth/google-button";
+import { GoogleNotice } from "@/components/auth/google-notice";
 import { LoginForm } from "@/components/auth/login-form";
 import { hasLocale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
@@ -24,6 +27,14 @@ export default async function LoginPage({ params }: PageProps<"/[lang]/login">) 
     <AuthShell lang={lang} path="/login" toHome={t.toHome} langLabel={dict.nav.langLabel}>
       <p className="inline-flex items-center gap-2 rounded-full bg-blush px-3.5 py-1.5 text-xs font-bold tracking-[0.14em] text-rose uppercase">{t.badge}</p>
       <LoginForm
+        top={
+          <>
+            <Suspense fallback={null}>
+              <GoogleNotice messages={dict.google.errors} />
+            </Suspense>
+            <GoogleButton lang={lang} label={dict.google.signIn} divider={dict.google.divider} />
+          </>
+        }
         action={siteLoginAction.bind(null, lang)}
         t={t}
         identifier="login"

@@ -38,19 +38,22 @@ async function Settings({ lang, t }: { lang: Locale; t: Texts }) {
       <Card title={t.account}>
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
-            <dt className="font-semibold text-muted">{t.phone}</dt>
-            <dd className="mt-1 flex flex-wrap items-center gap-2 font-semibold text-navy">
-              {account.phone}
-              {account.phoneVerifiedAt ? <Verified label={t.verified} /> : null}
-            </dd>
-          </div>
-          <div>
             <dt className="font-semibold text-muted">{t.email}</dt>
             <dd className="mt-1 flex flex-wrap items-center gap-2 font-semibold text-navy">
               {account.email ?? <span className="font-normal text-muted">{t.notSet}</span>}
               {account.email && account.emailVerifiedAt ? <Verified label={t.verified} /> : null}
             </dd>
           </div>
+          {/* Телефон — только у старых аккаунтов; новые регистрируются по e-mail */}
+          {account.phone ? (
+            <div>
+              <dt className="font-semibold text-muted">{t.phone}</dt>
+              <dd className="mt-1 flex flex-wrap items-center gap-2 font-semibold text-navy">
+                {account.phone}
+                {account.phoneVerifiedAt ? <Verified label={t.verified} /> : null}
+              </dd>
+            </div>
+          ) : null}
         </dl>
         <p className="mt-4 text-xs text-muted">{t.changeContactsNote}</p>
       </Card>
@@ -79,11 +82,11 @@ async function Settings({ lang, t }: { lang: Locale; t: Texts }) {
             <Field label={t.currentPassword} htmlFor="cur-password">
               <input id="cur-password" name="currentPassword" type="password" required autoComplete="current-password" maxLength={256} className={inputClass} />
             </Field>
-            <Field label={t.newPassword} htmlFor="new-password" hint={t.newPasswordHint}>
-              <input id="new-password" name="newPassword" type="password" required minLength={8} maxLength={256} autoComplete="new-password" className={inputClass} />
+            <Field label={t.newPassword} htmlFor="new-password">
+              <input id="new-password" name="newPassword" type="password" required maxLength={256} autoComplete="new-password" className={inputClass} />
             </Field>
             <Field label={t.newPassword2} htmlFor="new-password2">
-              <input id="new-password2" name="newPassword2" type="password" required minLength={8} maxLength={256} autoComplete="new-password" className={inputClass} />
+              <input id="new-password2" name="newPassword2" type="password" required maxLength={256} autoComplete="new-password" className={inputClass} />
             </Field>
             <p className="text-xs text-muted">{t.passwordNote}</p>
             <SubmitButton className={buttonClass.primary}>{t.passwordSave}</SubmitButton>

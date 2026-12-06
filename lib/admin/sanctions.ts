@@ -48,7 +48,7 @@ export async function banUser(tx: Tx, input: BanInput) {
 
   if (input.type === "permanent_ban") {
     const identifiers = [
-      { identifierType: "phone" as const, valueHash: hashIdentifier(user.phone) },
+      ...(user.phone ? [{ identifierType: "phone" as const, valueHash: hashIdentifier(user.phone) }] : []),
       ...(user.email ? [{ identifierType: "email" as const, valueHash: hashIdentifier(user.email) }] : []),
     ];
     for (const id of identifiers) {

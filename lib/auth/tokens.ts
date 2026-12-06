@@ -18,6 +18,10 @@ export const STAFF_CHALLENGE_COOKIE = "nasip_2fa";
 export const REGISTRATION_COOKIE = "nasip_reg";
 /** Восстановление пароля: код отправлен (или притворяемся, что отправлен). */
 export const PASSWORD_RESET_COOKIE = "nasip_reset";
+/** Вход через Google: state и PKCE-ключ между уходом на Google и возвратом. */
+export const GOOGLE_STATE_COOKIE = "nasip_g_state";
+/** Google подтвердил e-mail, нового пользователя ждём на форме «Почти готово». */
+export const GOOGLE_SIGNUP_COOKIE = "nasip_g_signup";
 /** Страница открыта из панели модератора (/moderator → rewrite на /admin). Ставит только proxy. */
 export const PANEL_HEADER = "x-nasip-panel";
 
@@ -83,4 +87,28 @@ export async function verifyChallengeToken(token: string | undefined): Promise<C
   const payload = await verify(token, "admin-2fa");
   if (!payload?.sub || typeof payload.cid !== "string") return null;
   return { challengeId: payload.cid, userId: payload.sub };
+}
+
+export type GoogleStateClaims = { state: string; verifier: string; lang: string };
+
+export function signGoogleState({ state, verifier, lang }: GoogleStateClaims, ttlSeconds: number) {
+  return sign({ st: state, cv: verifier, lang }, "google-state", "google", ttlSeconds);
+}
+
+export async function verifyGoogleState(token: string | undefined): Promise<GoogleStateClaims | null> {
+  const payload = await verify(token, "google-state");
+  if (typeof payload?.st !== "string" || typeof payload.cv !== "string" || typeof payload.lang !== "string") return null;
+  return { state: payload.st, verifier: payload.cv, lang: payload.lang };
+}
+
+export type GoogleSignupClaims = { email: string; name: string };
+
+export function signGoogleSignupToken({ email, name }: GoogleSignupClaims, ttlSeconds: number) {
+  return sign({ email, name }, "google-signup", email, ttlSeconds);
+}
+
+export async function verifyGoogleSignupToken(token: string | undefined): Promise<GoogleSignupClaims | null> {
+  const payload = await verify(token, "google-signup");
+  if (typeof payload?.email !== "string" || typeof payload.name !== "string") return null;
+  return { email: payload.email, name: payload.name };
 }

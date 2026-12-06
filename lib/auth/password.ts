@@ -26,6 +26,8 @@ export async function verifyPassword(passwordHash: string | null, password: stri
   }
 }
 
-/** ТЗ 3.2: минимум 8 символов, буквы и цифры. */
-export const isValidPassword = (password: string) =>
-  password.length >= 8 && password.length <= 256 && /\p{L}/u.test(password) && /\d/.test(password);
+/**
+ * Решение заказчика: требований к паролю нет (ТЗ 3.2 предлагало «8 символов, буквы
+ * и цифры»). Только не пустой и не длиннее 256 символов — предел для хеширования.
+ */
+export const isValidPassword = (password: string) => password.length >= 1 && password.length <= 256;

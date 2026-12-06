@@ -20,12 +20,15 @@ export function LoginForm({
   t,
   identifier = "email",
   passwordExtra,
+  top,
 }: {
   action: LoginAction;
   t: Texts;
   identifier?: IdentifierMode;
   /** Ссылка рядом с полем пароля (например, «Забыли пароль?») */
   passwordExtra?: ReactNode;
+  /** Под заголовком, перед формой: вход через Google */
+  top?: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, initialState);
   const resendIn = useSecondsUntil(state.resendAt);
@@ -100,8 +103,9 @@ export function LoginForm({
     <div key="credentials">
       <h1 className="mt-5 font-display text-3xl leading-tight font-bold text-navy">{t.title}</h1>
       <p className="mt-2 leading-relaxed text-muted">{t.subtitle}</p>
+      {top}
 
-      <form action={formAction} className="mt-7 space-y-5">
+      <form action={formAction} className={`${top ? "mt-6" : "mt-7"} space-y-5`}>
         <input type="hidden" name="intent" value="credentials" />
         <div>
           <label htmlFor="admin-email" className="mb-2 block text-sm font-semibold text-navy">

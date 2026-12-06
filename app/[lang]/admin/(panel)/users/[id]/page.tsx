@@ -67,7 +67,7 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
   const canModerate = admin.role === "admin" || !isStaffTarget;
   const age = user.dateOfBirth ? new Date().getUTCFullYear() - user.dateOfBirth.getUTCFullYear() : null;
   const name = user.profile?.firstName ?? user.staffProfile?.displayName ?? null;
-  const contact = user.email ?? user.phone;
+  const contact = user.email ?? user.phone ?? "";
   const genderId = user.profile?.genderId ?? user.staffProfile?.genderId ?? null;
   const genderName = (g: number | null | undefined) => (g === 1 ? c.male : g === 2 ? c.female : c.none);
   const initials = (name ?? contact).replace(/[^\p{L}\d]/gu, "").slice(0, 2).toUpperCase();
@@ -159,8 +159,8 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
           <Card title={tc.contacts}>
             <dl className="divide-y divide-line">
               <InfoRow label={tc.phone}>
-                {user.phone}
-                {isStaffTarget ? null : <VerifyMark ok={Boolean(user.phoneVerifiedAt)} t={tc} />}
+                {user.phone ?? "—"}
+                {isStaffTarget || !user.phone ? null : <VerifyMark ok={Boolean(user.phoneVerifiedAt)} t={tc} />}
               </InfoRow>
               <InfoRow label={tc.email}>
                 {user.email ? (

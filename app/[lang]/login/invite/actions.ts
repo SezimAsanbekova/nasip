@@ -23,7 +23,6 @@ export async function acceptInviteAction(lang: string, _prev: FormState, fd: For
   if (code.length !== 8) return { error: "code" };
   if (displayName.length < 2 || displayName.length > 100) return { error: "name" };
   if (genderId !== 1 && genderId !== 2) return { error: "gender" };
-  // ТЗ 3.2: минимум 8 символов, буквы и цифры
   // Пароль сотрудника — любой, какой он сам выберет (без требований к длине и составу)
   if (!password || password.length > 256) return { error: "password" };
   if (password !== repeat) return { error: "mismatch" };

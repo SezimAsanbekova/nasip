@@ -9,6 +9,7 @@ import { getRequestMeta } from "@/lib/auth/request";
 import { endCurrentSession } from "@/lib/auth/session";
 import { requireUser } from "@/lib/auth/user";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
+import { withoutBrand } from "@/lib/email/template";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { deliverMessage } from "@/lib/messaging";
 import { prisma } from "@/lib/prisma";
@@ -51,8 +52,18 @@ export async function changePasswordAction(lang: string, _prev: FormState, fd: F
     prisma.userSession.updateMany({ where: { userId: user.id, revokedAt: null, id: { not: user.sessionId } }, data: { revokedAt: now, revokeReason: "password_change" } }),
   ]);
 
-  const t = (await getDictionary(locale)).cabinet.settings.message;
-  await deliverMessage({ channel: user.email ? "email" : "sms", to: user.email ?? user.phone, subject: t.changedSubject, text: t.changed });
+  const dict = await getDictionary(locale);
+  const t = dict.cabinet.settings.message;
+  const to = user.email ?? user.phone;
+  if (to) {
+    await deliverMessage({
+      channel: user.email ? "email" : "sms",
+      to,
+      subject: t.changedSubject,
+      text: t.changed,
+      email: { lang: locale, title: t.changedTitle, intro: [withoutBrand(t.changed)], footer: dict.email },
+    });
+  }
   await writeAudit({ actorUserId: user.id, actorRole: "user", action: "auth.password_changed", entityType: "user", entityId: user.id, meta });
   return { ok: true, message: "passwordSaved" };
 }

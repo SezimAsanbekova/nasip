@@ -7,10 +7,15 @@ import { prisma } from "@/lib/prisma";
 export const hashIdentifier = (value: string) => createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
 
 /** Телефон или e-mail под действующим запретом. */
-export async function isIdentifierBanned(phone: string, email: string | null) {
+export async function isIdentifierBanned(phone: string | null, email: string | null) {
+  const or = [
+    ...(phone ? [{ identifierType: "phone" as const, valueHash: hashIdentifier(phone) }] : []),
+    ...(email ? [{ identifierType: "email" as const, valueHash: hashIdentifier(email) }] : []),
+  ];
+  if (or.length === 0) return false;
   const hit = await prisma.bannedIdentifier.findFirst({
     where: {
-      OR: [{ identifierType: "phone", valueHash: hashIdentifier(phone) }, ...(email ? [{ identifierType: "email" as const, valueHash: hashIdentifier(email) }] : [])],
+      OR: or,
       AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }],
     },
     select: { id: true },
