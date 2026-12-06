@@ -1,6 +1,6 @@
 import "server-only";
 
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
@@ -26,6 +26,18 @@ export async function readObject(key: string): Promise<Buffer | null> {
   } catch {
     return null;
   }
+}
+
+export async function writeObject(key: string, data: Buffer): Promise<void> {
+  const file = resolveKey(key);
+  if (!file) throw new Error(`invalid storage key: ${key}`);
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, data);
+}
+
+export async function deleteObject(key: string): Promise<void> {
+  const file = resolveKey(key);
+  if (file) await rm(file, { force: true });
 }
 
 /** Тип по сигнатуре файла: расширению в ключе не доверяем. */

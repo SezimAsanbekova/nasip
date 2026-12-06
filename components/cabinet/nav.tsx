@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
-import { GearIcon, HomeIcon } from "@/components/landing/icons";
+import { DocumentIcon, GearIcon, HomeIcon } from "@/components/landing/icons";
 
 const ITEMS = [
   { segment: null, path: "", key: "home", Icon: HomeIcon },
+  { segment: "profile", path: "/profile", key: "profile", Icon: DocumentIcon },
   { segment: "settings", path: "/settings", key: "settings", Icon: GearIcon },
 ] as const;
 
 /** Разделы кабинета (ТЗ 3.7). Новые разделы появляются здесь по мере готовности. */
-export function CabinetNav({ lang, t }: { lang: string; t: { label: string; home: string; settings: string } }) {
+export function CabinetNav({ lang, t }: { lang: string; t: { label: string; home: string; profile: string; settings: string } }) {
   const segment = useSelectedLayoutSegment();
   return (
     <nav aria-label={t.label} className="flex gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 lg:flex-col lg:rounded-3xl lg:p-2">

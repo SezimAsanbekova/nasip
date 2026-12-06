@@ -23,6 +23,37 @@ model Profile {
   religiousPractice String?                 @map("religious_practice") @db.VarChar(50)
   aboutMe           String?                 @map("about_me")
   readyToRelocate   Boolean                 @default(false) @map("ready_to_relocate")
+  // --- поля мастера анкеты (ТЗ 3.4); значения — коды, подписи в словарях ---
+  /// Город или село (область — regionId)
+  city                 String?  @db.VarChar(100)
+  /// Район — пишет сам пользователь
+  district             String?  @db.VarChar(100)
+  /// Свой вариант, когда выбрано «Другая» / «Другое»
+  nationalityOther     String?  @map("nationality_other") @db.VarChar(100)
+  madhabOther          String?  @map("madhab_other") @db.VarChar(100)
+  languagesOther       String?  @map("languages_other") @db.VarChar(100)
+  childrenLiveTogether Boolean? @map("children_live_together")
+  /// none | one_two | three_four | many | as_allah_wills
+  desiredChildren      String?  @map("desired_children") @db.VarChar(20)
+  /// hanafi | shafii | maliki | hanbali | other
+  madhab               String?  @db.VarChar(20)
+  /// fluent | learning | no
+  quranReading         String?  @map("quran_reading") @db.VarChar(20)
+  /// Для женщин: yes | no | planning
+  hijab                String?  @db.VarChar(20)
+  /// Для мужчин: yes | no | planning
+  beard                String?  @db.VarChar(20)
+  /// Отношение к работе жены после никаха: yes | no | after_children | discuss
+  wifeWork             String?  @map("wife_work") @db.VarChar(20)
+  /// employed | self_employed | student | not_working
+  employment           String?  @db.VarChar(20)
+  /// Коды языков: ky, ru, uz, kk, en, tr, ar, other
+  languages            String[] @default([])
+  /// own | with_parents | rent
+  housing              String?  @db.VarChar(20)
+  interests            String?  @db.VarChar(500)
+  /// Черновик мастера (автосохранение). Не виден другим, не влияет на одобренную анкету.
+  draft                Json?
   /// CHECK 0..100
   completionPercent Int                     @default(0) @map("completion_percent") @db.SmallInt
   moderationStatus  ProfileModerationStatus @default(draft) @map("moderation_status")
@@ -47,8 +78,8 @@ model Profile {
 
   @@index([genderId, moderationStatus, isSearchable])
   @@index([regionId, nationalityId])
-  // Частичный индекс под основной поиск: только видимые одобренные анкеты
-  @@index([genderId, regionId], map: "profiles_search_idx", where: raw("is_searchable AND moderation_status = 'approved'"))
+  // Частичный индекс под основной поиск. Постмодерация: видны и ожидающие проверки анкеты
+  @@index([genderId, regionId], map: "profiles_search_idx", where: raw("(is_searchable AND (moderation_status = ANY (ARRAY['approved'::\"ProfileModerationStatus\", 'pending'::\"ProfileModerationStatus\", 'changes_requested'::\"ProfileModerationStatus\"])))"))
   @@map("profiles")
 }
 
@@ -63,6 +94,8 @@ model ProfilePreference {
   maritalStatuses MaritalStatus[] @map("marital_statuses")
   acceptsChildren Boolean?        @map("accepts_children")
   requireVerified Boolean         @default(false) @map("require_verified")
+  /// Желаемая религиозность партнёра: any | five_times | sometimes
+  religiosity     String?         @db.VarChar(20)
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   profile       Profile                        @relation(fields: [profileId], references: [id], onDelete: Cascade)

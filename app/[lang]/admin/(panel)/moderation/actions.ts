@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { canViewSensitive, findNextItem, isOwnSanction, LOCK_MINUTES } from "@/lib/admin/moderation";
 import { banUser, unbanUser } from "@/lib/admin/sanctions";
@@ -7,11 +8,11 @@ import { writeAudit } from "@/lib/audit";
 import { getRequestMeta } from "@/lib/auth/request";
 import { requireAdmin, type AdminIdentity } from "@/lib/auth/admin";
 import { panelBase } from "@/lib/auth/permissions";
-import type { ModerationDecisionResult, Prisma } from "@/lib/generated/prisma/client";
+import type { ModerationDecisionResult } from "@/lib/generated/prisma/client";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { prisma } from "@/lib/prisma";
-import { parseSnapshot, snapshotToProfileUpdate } from "@/lib/profile/snapshot";
+import { applySnapshot } from "@/lib/profile/publish";
 
 export type DecisionError = "not_assigned" | "already_done" | "reason_required" | "comment_required" | "forbidden" | "own_sanction" | "invalid";
 export type DecisionState = { error?: DecisionError };
@@ -39,22 +40,30 @@ async function assertCanAccess(admin: AdminIdentity, entityType: string, entityI
   return canViewSensitive(admin, gender);
 }
 
-/** Закрепить элемент за собой (если свободен или чужая блокировка истекла). */
-export async function claimAction(lang: string, id: string) {
-  const locale = localeOf(lang);
-  const admin = await requireAdmin(locale, "moderation");
+/** Закрепить элемент за сотрудником (если свободен или чужая блокировка истекла). true — закреплён. */
+async function claimFor(admin: AdminIdentity, id: string) {
   const item = await prisma.moderationQueue.findUnique({ where: { id }, select: { entityType: true, entityId: true } });
-  if (item && (await assertCanAccess(admin, item.entityType, item.entityId))) {
-    await prisma.moderationQueue.updateMany({
-      where: {
-        id,
-        status: { not: "completed" },
-        OR: [{ assignedToId: null }, { assignedToId: admin.id }, { lockedAt: { lt: new Date(Date.now() - LOCK_MINUTES * 60_000) } }],
-      },
-      data: { assignedToId: admin.id, lockedAt: new Date(), status: "in_progress" },
-    });
-  }
-  redirect(`${panelBase(locale, admin.role)}/moderation/${id}`);
+  if (!item || !(await assertCanAccess(admin, item.entityType, item.entityId))) return false;
+  const claimed = await prisma.moderationQueue.updateMany({
+    where: {
+      id,
+      status: { not: "completed" },
+      OR: [{ assignedToId: null }, { assignedToId: admin.id }, { lockedAt: { lt: new Date(Date.now() - LOCK_MINUTES * 60_000) } }],
+    },
+    data: { assignedToId: admin.id, lockedAt: new Date(), status: "in_progress" },
+  });
+  return claimed.count === 1;
+}
+
+/**
+ * Автозакрепление: сотрудник открыл элемент — он закрепляется за ним без кнопки
+ * «Взять в работу». Вызывается из браузера при открытии страницы (не при предзагрузке ссылок).
+ */
+export async function autoClaimAction(lang: string, id: string): Promise<{ ok: boolean }> {
+  const admin = await requireAdmin(localeOf(lang), "moderation");
+  const ok = await claimFor(admin, id);
+  if (ok) refresh();
+  return { ok };
 }
 
 /** Вернуть элемент в очередь без решения. */
@@ -150,21 +159,29 @@ export async function decideAction(lang: string, id: string, _prev: DecisionStat
           data: { moderationStatus: result, reviewedById: admin.id, reviewedAt: now, rejectionReason: comment },
         });
 
+        // Постмодерация: анкета уже видна кандидатам с момента отправки (если прошла автопроверку)
         if (result === "approved") {
-          await tx.profile.update({
-            where: { id: version.profile.id },
-            data: {
-              ...(snapshotToProfileUpdate(parseSnapshot(version.snapshot)) as Prisma.ProfileUncheckedUpdateInput),
-              moderationStatus: "approved",
-              approvedAt: now,
-              currentVersion: version.versionNumber,
-              isSearchable: true,
-            },
+          await applySnapshot(tx, version.profile.id, version.snapshot, {
+            moderationStatus: "approved",
+            approvedAt: now,
+            currentVersion: version.versionNumber,
+            isSearchable: true,
           });
-        } else if (!version.profile.approvedAt) {
-          // Анкета ещё ни разу не одобрялась — статус отражает отказ.
-          // Если одобренная версия есть, она остаётся видимой (ТЗ 3.4).
-          await tx.profile.update({ where: { id: version.profile.id }, data: { moderationStatus: result } });
+        } else if (result === "changes_requested") {
+          // Замечание: анкета остаётся видимой, человек исправляет и отправляет снова
+          await tx.profile.update({ where: { id: version.profile.id }, data: { moderationStatus: "changes_requested" } });
+        } else {
+          // Отказ: возвращаем последнюю одобренную версию, а если её нет — скрываем анкету
+          const previous = await tx.profileVersion.findFirst({
+            where: { profileId: version.profile.id, moderationStatus: "approved", versionNumber: { lt: version.versionNumber } },
+            orderBy: { versionNumber: "desc" },
+            select: { versionNumber: true, snapshot: true },
+          });
+          if (previous) {
+            await applySnapshot(tx, version.profile.id, previous.snapshot, { moderationStatus: "approved", currentVersion: previous.versionNumber });
+          } else {
+            await tx.profile.update({ where: { id: version.profile.id }, data: { moderationStatus: "rejected", isSearchable: false } });
+          }
         }
 
         await tx.notification.create({

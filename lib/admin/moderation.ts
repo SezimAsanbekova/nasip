@@ -302,8 +302,9 @@ export async function getQueueItem(id: string, viewer: Viewer, lang: Locale): Pr
     const snapshot = parseSnapshot(version.snapshot);
     const baseline = previous ? parseSnapshot(previous.snapshot) : null;
 
-    const regionIds = [snapshot.regionId, baseline?.regionId].filter((v): v is string => Boolean(v));
-    const nationalityIds = [snapshot.nationalityId, baseline?.nationalityId].filter((v): v is string => Boolean(v));
+    // Названия областей и национальностей — и анкеты, и требований к партнёру
+    const regionIds = [snapshot.regionId, baseline?.regionId, ...(snapshot.prefRegionIds ?? []), ...(baseline?.prefRegionIds ?? [])].filter((v): v is string => Boolean(v));
+    const nationalityIds = [snapshot.nationalityId, baseline?.nationalityId, ...(snapshot.prefNationalityIds ?? []), ...(baseline?.prefNationalityIds ?? [])].filter((v): v is string => Boolean(v));
     const [regions, nationalities, photos] = await Promise.all([
       prisma.regionTranslation.findMany({ where: { regionId: { in: regionIds }, languageCode: lang }, select: { regionId: true, name: true } }),
       prisma.nationalityTranslation.findMany({ where: { nationalityId: { in: nationalityIds }, languageCode: lang }, select: { nationalityId: true, name: true } }),

@@ -36,9 +36,9 @@ const FEATURE_ICONS = [CrescentIcon, LockIcon, HeartIcon];
 export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] }) {
   return (
     <section className="px-3 pb-4 sm:px-5">
-      <HeroStage className="relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_42%,#fbe6ee_100%)] sm:rounded-[2.75rem]">
+      <HeroStage className="relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_42%,#fbe6ee_100%)] male:bg-[linear-gradient(115deg,#dff0fa_0%,#eef8fc_42%,#e2f3f4_100%)] sm:rounded-[2.75rem]">
         {/* Мягкие световые пятна */}
-        <div className="pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-white/70 blur-3xl" />
+        <div className="pointer-events-none absolute -top-32 -left-24 h-96 w-96 rounded-full bg-surface/70 blur-3xl" />
         <div className="pointer-events-none absolute bottom-0 left-1/3 h-72 w-72 rounded-full bg-rose-soft blur-3xl" />
 
         {/* Иллюстрация (десктоп): плавно растворяется к тексту */}
@@ -58,7 +58,7 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
           {PETALS.map((p, i) => (
             <span
               key={i}
-              className="absolute -top-6 animate-petal rounded-[60%_40%_60%_40%] bg-white shadow-[0_2px_6px_rgba(236,106,156,0.15)]"
+              className="absolute -top-6 animate-petal rounded-[60%_40%_60%_40%] bg-surface shadow-[0_2px_6px_rgb(var(--shadow-tint)/0.15)]"
               style={{ left: p.left, width: p.size, height: p.size * 1.4, animationDelay: `${p.delay}ms` }}
             />
           ))}
@@ -91,7 +91,7 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
             <div className="mt-8 flex animate-fade-up flex-wrap items-center gap-6" style={animationDelay(500)}>
               <CtaButton href={`/${lang}/register`}>{dict.primaryCta}</CtaButton>
               <a href="#how" className="group inline-flex items-center gap-3 font-bold text-navy">
-                <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-white text-rose shadow-lg shadow-rose/15 transition-transform duration-300 group-hover:scale-110">
+                <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-surface text-rose shadow-lg shadow-rose/15 transition-transform duration-300 group-hover:scale-110">
                   <span className="absolute inset-0 animate-pulse-ring rounded-full bg-rose/20" />
                   <PlayIcon className="relative ml-0.5 h-5 w-5" />
                 </span>
@@ -110,7 +110,7 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
 
           {/* Плашка преимуществ */}
           <ul
-            className="relative mt-2 mb-6 grid animate-fade-up divide-y divide-line rounded-[1.75rem] bg-white/90 px-3 py-1 shadow-[0_20px_50px_-20px_rgba(236,106,156,0.3)] backdrop-blur-md sm:mb-10 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:py-2 lg:mt-16"
+            className="relative mt-2 mb-6 grid animate-fade-up divide-y divide-line rounded-[1.75rem] bg-surface/90 px-3 py-1 shadow-[0_20px_50px_-20px_rgb(var(--shadow-tint)/0.3)] backdrop-blur-md sm:mb-10 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:py-2 lg:mt-16"
             style={animationDelay(800)}
           >
             {dict.features.map((f, i) => {

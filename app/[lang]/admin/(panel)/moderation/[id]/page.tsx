@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { AutoClaim } from "@/components/admin/moderation/auto-claim";
 import { DecisionPanel } from "@/components/admin/moderation/decision-panel";
 import { DiffTable, type DiffRow } from "@/components/admin/moderation/diff-table";
 import { AlertIcon, CheckIcon, ShieldCheckIcon } from "@/components/landing/icons";
@@ -10,7 +11,7 @@ import { panelBase } from "@/lib/auth/permissions";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { SNAPSHOT_FIELDS, type ProfileSnapshot, type SnapshotField } from "@/lib/profile/snapshot";
-import { claimAction, decideAction, releaseAction } from "../actions";
+import { autoClaimAction, decideAction, releaseAction } from "../actions";
 
 type Texts = Dictionary["admin"]["moderation"];
 type ItemTexts = Texts["item"];
@@ -35,20 +36,30 @@ function PrivateImage({ src, alt, className }: { src: string; alt: string; class
   return <img src={src} alt={alt} className={className} />;
 }
 
-function formatValue(field: SnapshotField, snapshot: ProfileSnapshot, names: Record<string, string>, t: ItemTexts): string | null {
+type ProfileTexts = Dictionary["profileForm"];
+
+function formatValue(field: SnapshotField, snapshot: ProfileSnapshot, names: Record<string, string>, t: ItemTexts, pf: ProfileTexts): string | null {
   const value = snapshot[field];
   if (value === undefined || value === null || value === "") return null;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return pf.any;
+    const label = (v: string) =>
+      field === "prefRegionIds" || field === "prefNationalityIds" ? (names[v] ?? v) : field === "prefMaritalStatuses" ? (pf.options.maritalStatus[v as keyof ProfileTexts["options"]["maritalStatus"]] ?? v) : ((pf.options.languages as Record<string, string>)[v] ?? v);
+    return value.map(label).join(", ");
+  }
   if (field === "regionId" || field === "nationalityId") return names[value as string] ?? String(value);
   if (field === "maritalStatus") return t.marital[value as keyof ItemTexts["marital"]] ?? String(value);
+  if (field === "prefAcceptsChildren" || field === "childrenLiveTogether") return value ? t.yes : t.no;
   if (typeof value === "boolean") return value ? t.yes : t.no;
-  return String(value);
+  const options = (pf.options as Record<string, Record<string, string> | undefined>)[field === "prefReligiosity" ? "prefReligiosity" : field];
+  return options?.[value as string] ?? String(value);
 }
 
-function buildDiff(item: Extract<QueueItem, { kind: "profile" }>, t: ItemTexts): DiffRow[] {
+function buildDiff(item: Extract<QueueItem, { kind: "profile" }>, t: ItemTexts, pf: ProfileTexts): DiffRow[] {
   return SNAPSHOT_FIELDS.map((field) => {
-    const after = formatValue(field, item.version.snapshot, item.names, t);
-    const before = item.baseline ? formatValue(field, item.baseline, item.names, t) : null;
-    return { key: field, label: t.fields[field], before, after: after ?? "—", changed: !item.baseline || before !== after };
+    const after = formatValue(field, item.version.snapshot, item.names, t, pf);
+    const before = item.baseline ? formatValue(field, item.baseline, item.names, t, pf) : null;
+    return { key: field, label: pf.labels[field], before, after: after ?? "—", changed: !item.baseline || before !== after };
   });
 }
 
@@ -86,14 +97,14 @@ function AiResults({ results, t, locale }: { results: { source: string; verdict:
 
 type Reviewable = Exclude<QueueItem, { kind: "forbidden" | "unsupported" }>;
 
-function MainContent({ item, t, ti, locale, dateTime }: { item: Reviewable; t: Texts; ti: ItemTexts; locale: string; dateTime: Intl.DateTimeFormat }) {
+function MainContent({ item, t, ti, pf, locale, dateTime }: { item: Reviewable; t: Texts; ti: ItemTexts; pf: ProfileTexts; locale: string; dateTime: Intl.DateTimeFormat }) {
   switch (item.kind) {
     case "profile":
       return (
         <>
           <Card>
             <p className="mb-3 text-sm text-muted">{item.baseline ? ti.changedReview : ti.firstReview}</p>
-            <DiffTable rows={buildDiff(item, ti)} hasBaseline={Boolean(item.baseline)} t={ti.diff} />
+            <DiffTable rows={buildDiff(item, ti, pf)} hasBaseline={Boolean(item.baseline)} t={ti.diff} />
           </Card>
           <Card title={ti.photos}>{item.photos ? <PhotoStrip photos={item.photos} t={ti} /> : <p className="text-sm text-muted">{ti.photosHidden}</p>}</Card>
         </>
@@ -174,7 +185,7 @@ function MainContent({ item, t, ti, locale, dateTime }: { item: Reviewable; t: T
   }
 }
 
-async function Review({ lang, id, searchParams, t }: { lang: Locale; id: string; searchParams: Promise<Search>; t: Texts }) {
+async function Review({ lang, id, searchParams, t, pf }: { lang: Locale; id: string; searchParams: Promise<Search>; t: Texts; pf: ProfileTexts }) {
   const admin = await requireAdmin(lang, "moderation");
   const panel = panelBase(lang, admin.role);
   const done = (await searchParams).done === "1";
@@ -227,13 +238,7 @@ async function Review({ lang, id, searchParams, t }: { lang: Locale; id: string;
                 {ti.release}
               </button>
             </form>
-          ) : lockedByOther ? null : (
-            <form action={claimAction.bind(null, lang, id)}>
-              <button type="submit" className="rounded-full bg-rose-btn px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-rose-btn/25 hover:bg-rose-btn-hover">
-                {ti.claim}
-              </button>
-            </form>
-          )
+          ) : null
         ) : null}
       </div>
 
@@ -247,7 +252,7 @@ async function Review({ lang, id, searchParams, t }: { lang: Locale; id: string;
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="min-w-0 space-y-5">
-            <MainContent item={item} t={t} ti={ti} locale={locale} dateTime={dateTime} />
+            <MainContent item={item} t={t} ti={ti} pf={pf} locale={locale} dateTime={dateTime} />
           </div>
 
           <aside className="space-y-5">
@@ -255,7 +260,7 @@ async function Review({ lang, id, searchParams, t }: { lang: Locale; id: string;
               {lockedByOther ? (
                 <p className="mb-3 rounded-2xl bg-blush px-4 py-3 text-sm text-navy/80">{fill(ti.claimedByOther, { name: base.assigneeName ?? "—" })}</p>
               ) : !isMine && base.status !== "completed" ? (
-                <p className="mb-3 rounded-2xl bg-blush px-4 py-3 text-sm text-navy/80">{ti.notClaimed}</p>
+                <AutoClaim claim={autoClaimAction.bind(null, lang, id)} text={ti.claiming} />
               ) : isMine ? (
                 <p className="mb-3 text-xs text-muted">{ti.mine}</p>
               ) : null}
@@ -332,7 +337,7 @@ async function Content({ params, searchParams }: { params: Props["params"]; sear
   const { lang, id } = await params;
   if (!hasLocale(lang) || (!UUID_RE.test(id))) notFound();
   const dict = await getDictionary(lang);
-  return <Review lang={lang} id={id} searchParams={searchParams} t={dict.admin.moderation} />;
+  return <Review lang={lang} id={id} searchParams={searchParams} t={dict.admin.moderation} pf={dict.profileForm} />;
 }
 
 export default function ModerationItemPage({ params, searchParams }: Props) {

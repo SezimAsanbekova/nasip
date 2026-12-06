@@ -4,7 +4,12 @@
  * Nasip — нежно-розовая палитра (по образцу заказчика)
  * Светло-розовый фон · нежно-розовый акцент · тёмно-синие заголовки
  */
+/* Оформление главной для мужчин: data-palette="male" на <html> (выбор в окне при первом заходе) */
+@custom-variant male (&:where([data-palette="male"] .landing, [data-palette="male"] .landing *));
+
 @theme {
+  /* Фон карточек: белый, в тёмной теме — тёмный (text-white при этом остаётся белым) */
+  --color-surface: #ffffff;
   --color-rose: #ec6a9c;
   --color-rose-dark: #d9558b;
   --color-rose-light: #f7a8c8;
@@ -468,4 +473,24 @@ details[open]::details-content {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---------- Главная: розовая (по умолчанию, для женщин) или нежно-голубая (для мужчин) ---------- */
+.landing {
+  --shadow-tint: 236 106 156;
+  background-color: var(--color-cream);
+  color: var(--color-navy);
+  transition: background-color 0.5s ease;
+}
+[data-palette="male"] .landing {
+  --shadow-tint: 88 167 211;
+  --color-rose: #58a7d3;
+  --color-rose-dark: #3d8fbd;
+  --color-rose-light: #a9d6ee;
+  --color-rose-soft: #e1f1fa;
+  --color-rose-btn: #58a7d3;
+  --color-rose-btn-hover: #4596c4;
+  --color-blush: #f1f8fc;
+  --color-cream: #f9fcfe;
+  --color-line: #cfe5f2;
 }

@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
-import { CheckIcon, HeartIcon, PlayIcon } from "@/components/landing/icons";
+import { ArrowRightIcon, CheckIcon, HeartIcon, PlayIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { getCabinetHome } from "@/lib/cabinet";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
@@ -14,7 +15,8 @@ const fill = (text: string, values: Record<string, string | number>) => text.rep
 
 const STATUS_STYLE = {
   draft: "bg-blush text-navy/70 ring-line",
-  pending: "bg-amber-50 text-amber-800 ring-amber-200",
+  pending: "bg-sky-50 text-sky-800 ring-sky-200",
+  pendingHidden: "bg-amber-50 text-amber-800 ring-amber-200",
   approved: "bg-emerald-50 text-emerald-800 ring-emerald-200",
   rejected: "bg-red-50 text-red-700 ring-red-200",
   changes_requested: "bg-amber-50 text-amber-800 ring-amber-200",
@@ -24,6 +26,8 @@ async function Home({ lang, t }: { lang: Locale; t: Texts }) {
   const user = await requireUser(lang);
   const [home, slaHours] = await Promise.all([getCabinetHome(user.id), getSettingNumber("profile_moderation_sla_hours")]);
   const approved = home.profileStatus === "approved";
+  // «На проверке» без публикации (нашлись запрещённые слова) — отдельный статус
+  const statusKey = home.profileStatus === "pending" && !home.visible ? "pendingHidden" : home.profileStatus;
   // Путь пользователя (ТЗ 3): сколько шагов уже пройдено
   const doneSteps = approved ? 3 : home.profileStatus === "draft" ? 1 : 2;
 
@@ -37,9 +41,9 @@ async function Home({ lang, t }: { lang: Locale; t: Texts }) {
       <section className="rounded-3xl border border-line bg-white p-5 sm:p-6" aria-labelledby="profile-title">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="profile-title" className="font-display text-lg font-semibold text-navy">{t.profileTitle}</h2>
-          <span className={`rounded-full px-3 py-1 text-xs font-bold ring-1 ${STATUS_STYLE[home.profileStatus]}`}>{t.status[home.profileStatus]}</span>
+          <span className={`rounded-full px-3 py-1 text-xs font-bold ring-1 ${STATUS_STYLE[statusKey]}`}>{t.status[statusKey]}</span>
         </div>
-        <p className="mt-2 text-sm text-navy/80">{fill(t.statusText[home.profileStatus], { hours: slaHours ?? 24 })}</p>
+        <p className="mt-2 text-sm text-navy/80">{fill(t.statusText[statusKey], { hours: slaHours ?? 24 })}</p>
         <div className="mt-4">
           <div className="flex justify-between text-xs font-semibold text-muted">
             <span>{fill(t.completion, { percent: home.completion })}</span>
@@ -48,7 +52,15 @@ async function Home({ lang, t }: { lang: Locale; t: Texts }) {
             <div className="h-full rounded-full bg-rose-btn transition-[width]" style={{ width: `${home.completion}%` }} />
           </div>
         </div>
-        {home.profileStatus === "draft" ? <p className="mt-4 rounded-2xl bg-blush/70 px-4 py-3 text-sm text-navy/80">{t.profileSoon}</p> : null}
+        <Link
+          href={`/${lang}/cabinet/profile`}
+          className={`mt-5 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors ${
+            home.profileStatus === "draft" ? "bg-rose-btn text-white shadow-md shadow-rose-btn/25 hover:bg-rose-btn-hover" : "border border-line bg-white text-navy hover:border-rose/40 hover:text-rose"
+          }`}
+        >
+          {home.profileStatus === "draft" ? t.fillProfile : t.editProfile}
+          <ArrowRightIcon className="h-4 w-4" strokeWidth={2.2} />
+        </Link>
       </section>
 
       <div className="grid gap-4 sm:grid-cols-2">

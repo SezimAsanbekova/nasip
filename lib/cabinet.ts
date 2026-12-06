@@ -21,6 +21,8 @@ export async function getCabinetHome(userId: string) {
   const limit = callLimit ?? 5;
   return {
     profileStatus: profile?.moderationStatus ?? "draft",
+    /** Анкету видят кандидаты (постмодерация: сразу после отправки) */
+    visible: profile?.isSearchable ?? false,
     completion: profile?.completionPercent ?? 0,
     hasPhoto: profile?.hasPhoto ?? false,
     callsLeft: Math.max(limit - (usage?.distinctPartnersCount ?? 0), 0),
