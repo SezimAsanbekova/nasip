@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
+import { FilterBar, FilterGroup } from "@/components/admin/ui";
 import { AlertIcon, CheckIcon } from "@/components/landing/icons";
 import { getQueueCounts, listQueue, PAGE_SIZE, PRIORITIES, QUEUE_TABS, type QueueFilters, type QueueRow, type QueueTab } from "@/lib/admin/moderation";
 import { requireAdmin } from "@/lib/auth/admin";
@@ -38,19 +39,6 @@ const PRIORITY_STYLE: Record<Priority, string> = {
   normal: "bg-blush text-navy/70 ring-line",
   low: "bg-white text-muted ring-line",
 };
-
-function Pill({ href: to, active, children }: { href: string; active: boolean; children: ReactNode }) {
-  return (
-    <Link
-      href={to}
-      scroll={false}
-      aria-current={active ? "true" : undefined}
-      className={`rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${active ? "bg-navy text-white" : "text-navy/70 hover:bg-blush hover:text-rose"}`}
-    >
-      {children}
-    </Link>
-  );
-}
 
 function previewText(row: QueueRow, tab: QueueTab, t: Texts) {
   if (!row.preview) return tab === "photo" ? t.preview.photo : "—";
@@ -116,24 +104,25 @@ async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Pr
         })}
       </nav>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-line bg-white px-4 py-2.5">
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t.filters.gender}>
-          <span className="mr-1 text-xs font-bold tracking-wide text-muted uppercase">{t.filters.gender}</span>
-          <Pill href={href(lang, f, { gender: null })} active={f.gender === null}>{t.filters.all}</Pill>
-          <Pill href={href(lang, f, { gender: 1 })} active={f.gender === 1}>{t.filters.male}</Pill>
-          <Pill href={href(lang, f, { gender: 2 })} active={f.gender === 2}>{t.filters.female}</Pill>
-        </div>
+      <FilterBar>
+        <FilterGroup
+          label={t.filters.gender}
+          options={[
+            { href: href(lang, f, { gender: null }), label: t.filters.all, active: f.gender === null },
+            { href: href(lang, f, { gender: 1 }), label: t.filters.male, active: f.gender === 1 },
+            { href: href(lang, f, { gender: 2 }), label: t.filters.female, active: f.gender === 2 },
+          ]}
+        />
         {f.tab !== "appeal" ? (
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t.filters.priority}>
-            <span className="mr-1 text-xs font-bold tracking-wide text-muted uppercase">{t.filters.priority}</span>
-            <Pill href={href(lang, f, { priority: null })} active={f.priority === null}>{t.filters.all}</Pill>
-            {PRIORITIES.map((p) => (
-              <Pill key={p} href={href(lang, f, { priority: p })} active={f.priority === p}>{t.priority[p]}</Pill>
-            ))}
-          </div>
+          <FilterGroup
+            label={t.filters.priority}
+            options={[
+              { href: href(lang, f, { priority: null }), label: t.filters.all, active: f.priority === null },
+              ...PRIORITIES.map((p) => ({ href: href(lang, f, { priority: p }), label: t.priority[p], active: f.priority === p })),
+            ]}
+          />
         ) : null}
-      </div>
-
+      </FilterBar>
 
       {rows.length === 0 ? (
         <div className="rounded-3xl border border-line bg-white px-6 py-14 text-center">

@@ -14,14 +14,14 @@ export function DiffTable({ rows, hasBaseline, t }: { rows: DiffRow[]; hasBaseli
   return (
     <div>
       {hasBaseline ? (
-        <div role="group" className="mb-3 inline-flex rounded-full border border-line bg-white p-0.5 text-xs font-semibold">
+        <div role="group" className="mb-3 inline-flex gap-0.5 rounded-full border border-line bg-white p-1 text-xs font-semibold">
           {[true, false].map((value) => (
             <button
               key={String(value)}
               type="button"
               aria-pressed={onlyChanged === value}
               onClick={() => setOnlyChanged(value)}
-              className={`rounded-full px-3 py-1.5 transition-colors ${onlyChanged === value ? "bg-navy text-white" : "text-muted hover:text-rose"}`}
+              className={`rounded-full px-3 py-1.5 transition-colors ${onlyChanged === value ? "bg-rose-btn text-white shadow-md shadow-rose-btn/25" : "text-muted hover:text-rose"}`}
             >
               {value ? t.onlyChanged : t.all}
             </button>

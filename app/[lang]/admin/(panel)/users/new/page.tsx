@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { SubmitButton } from "@/components/admin/forms";
 import { InviteForm } from "@/components/admin/invite-form";
 import { buttonClass, Card, Field, inputClass, Notice, PageHeader, PanelSkeleton } from "@/components/admin/ui";
+import { Select } from "@/components/ui/select";
 import { requireAdmin } from "@/lib/auth/admin";
 import { can } from "@/lib/auth/permissions";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
@@ -31,10 +32,7 @@ async function CreateStaff({ lang, dict }: { lang: Locale; dict: Dictionary["adm
           hideFormOnSuccess
         >
           <Field label={t.create.role} htmlFor="new-role">
-            <select id="new-role" name="role" defaultValue="moderator" className={inputClass}>
-              <option value="moderator">{t.roles.moderator}</option>
-              <option value="admin">{t.roles.admin}</option>
-            </select>
+            <Select id="new-role" name="role" defaultValue="moderator" className={inputClass} options={[{ value: "moderator", label: t.roles.moderator }, { value: "admin", label: t.roles.admin }]} />
           </Field>
           <Field label={t.create.phone} htmlFor="new-phone" hint={t.create.phoneHint}>
             <input id="new-phone" name="phone" type="tel" required placeholder="+996" className={inputClass} />

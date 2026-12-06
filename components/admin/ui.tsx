@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FilterSelect, type FilterOption } from "@/components/admin/filter-select";
 import { AlertIcon, CheckIcon } from "@/components/landing/icons";
 
 /** Общие элементы админ-панели — единый вид всех разделов. */
@@ -97,28 +98,13 @@ export function EmptyState({ children }: { children: ReactNode }) {
   );
 }
 
-/** Группа фильтров-«таблеток» (ссылки, без JS). */
-export function FilterGroup({ label, options }: { label: string; options: { href: string; label: string; active: boolean }[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={label}>
-      <span className="mr-1 text-xs font-bold tracking-wide text-muted uppercase">{label}</span>
-      {options.map((o) => (
-        <Link
-          key={o.href}
-          href={o.href}
-          scroll={false}
-          aria-current={o.active ? "true" : undefined}
-          className={`rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${o.active ? "bg-navy text-white" : "text-navy/70 hover:bg-blush hover:text-rose"}`}
-        >
-          {o.label}
-        </Link>
-      ))}
-    </div>
-  );
+/** Фильтр списка — выпадающий список «Статус: Все». options[0] — пункт «Все». */
+export function FilterGroup({ label, options }: { label: string; options: FilterOption[] }) {
+  return <FilterSelect label={label} options={options} />;
 }
 
 export function FilterBar({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-line bg-white px-4 py-2.5">{children}</div>;
+  return <div className="flex flex-wrap items-center gap-2">{children}</div>;
 }
 
 export function Pagination({ page, pages, hrefFor, t }: { page: number; pages: number; hrefFor: (page: number) => string; t: { prev: string; next: string; page: string } }) {

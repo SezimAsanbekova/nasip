@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import { Badge, buttonClass, Card, EmptyState, Field, FilterBar, FilterGroup, fill, inputClass, PageHeader, PanelSkeleton } from "@/components/admin/ui";
+import { Select } from "@/components/ui/select";
 import { listFlags, listNationalities, listReasons, listRegions, listSettings, listWords, REASON_ENTITIES, SETTINGS_TABS, WORD_CATEGORIES, WORD_LANGUAGES, type SettingsTab } from "@/lib/admin/settings";
 import { requireAdmin } from "@/lib/auth/admin";
 import { hasLocale, htmlLang, locales, type Locale } from "@/lib/i18n/config";
@@ -101,21 +102,13 @@ function WordFields({ t, word }: { t: T; word?: { phrase: string; language: stri
     <>
       <Field label={t.words.phrase}><input name="phrase" required maxLength={200} defaultValue={word?.phrase ?? ""} className={inputClass} /></Field>
       <Field label={t.words.language}>
-        <select name="language" defaultValue={word?.language ?? ""} className={inputClass}>
-          <option value="">{t.words.anyLanguage}</option>
-          {WORD_LANGUAGES.map((l) => <option key={l} value={l}>{t.words.languages[l]}</option>)}
-        </select>
+        <Select name="language" defaultValue={word?.language ?? ""} className={inputClass} aria-label={t.words.language} options={[{ value: "", label: t.words.anyLanguage }, ...WORD_LANGUAGES.map((l) => ({ value: l, label: t.words.languages[l] }))]} />
       </Field>
       <Field label={t.words.category}>
-        <select name="category" required defaultValue={word?.category ?? "profanity"} className={inputClass}>
-          {WORD_CATEGORIES.map((c) => <option key={c} value={c}>{t.words.categories[c]}</option>)}
-        </select>
+        <Select name="category" required defaultValue={word?.category ?? "profanity"} className={inputClass} aria-label={t.words.category} options={WORD_CATEGORIES.map((c) => ({ value: c, label: t.words.categories[c] }))} />
       </Field>
       <Field label={t.words.severity}>
-        <select name="severity" defaultValue={word?.severity ?? "gross"} className={inputClass}>
-          <option value="gross">{t.words.severities.gross}</option>
-          <option value="borderline">{t.words.severities.borderline}</option>
-        </select>
+        <Select name="severity" defaultValue={word?.severity ?? "gross"} className={inputClass} aria-label={t.words.severity} options={[{ value: "gross", label: t.words.severities.gross }, { value: "borderline", label: t.words.severities.borderline }]} />
       </Field>
       <label className="flex items-center gap-2 text-sm text-navy" title={t.words.regexHint}><input type="checkbox" name="isRegex" defaultChecked={word?.isRegex ?? false} className="accent-rose" /> {t.words.regex}</label>
       {word ? <label className="flex items-center gap-2 text-sm text-navy"><input type="checkbox" name="isActive" defaultChecked={word.isActive} className="accent-rose" /> {t.words.active}</label> : null}
@@ -242,10 +235,13 @@ async function RegionsTab(ctx: Ctx) {
       meta={(r) => fill(ctx.t.refs.usage, { n: r._count.profiles })}
       extra={(r) => (
         <Field label={ctx.t.refs.parent}>
-          <select name="parentId" defaultValue={r?.parentId ?? ""} className={inputClass}>
-            <option value="">{ctx.t.refs.noParent}</option>
-            {top.filter((p) => p.id !== r?.id).map((p) => <option key={p.id} value={p.id}>{p.names[ctx.lang] ?? p.code}</option>)}
-          </select>
+          <Select
+            name="parentId"
+            defaultValue={r?.parentId ?? ""}
+            className={inputClass}
+            aria-label={ctx.t.refs.parent}
+            options={[{ value: "", label: ctx.t.refs.noParent }, ...top.filter((p) => p.id !== r?.id).map((p) => ({ value: p.id, label: p.names[ctx.lang] ?? p.code }))]}
+          />
         </Field>
       )}
     />

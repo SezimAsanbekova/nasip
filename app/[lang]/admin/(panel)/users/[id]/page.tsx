@@ -5,6 +5,7 @@ import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import { InviteForm } from "@/components/admin/invite-form";
 import { Badge, buttonClass, Card, Field, fill, inputClass, Notice, PanelSkeleton, USER_STATUS_TONE } from "@/components/admin/ui";
 import { CheckIcon } from "@/components/landing/icons";
+import { Select } from "@/components/ui/select";
 import { releaseExpiredBans } from "@/lib/admin/sanctions";
 import { getRecentActions } from "@/lib/admin/staff-activity";
 import { getUserCard } from "@/lib/admin/users";
@@ -297,11 +298,14 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
                   <input id="staff-name" name="displayName" required minLength={2} maxLength={100} defaultValue={user.staffProfile?.displayName ?? ""} className={inputClass} />
                 </Field>
                 <Field label={tc.staff.gender} htmlFor="staff-gender">
-                  <select id="staff-gender" name="genderId" required defaultValue={user.staffProfile?.genderId ?? ""} className={inputClass}>
-                    <option value="" disabled>—</option>
-                    <option value="1">{c.male}</option>
-                    <option value="2">{c.female}</option>
-                  </select>
+                  <Select
+                    id="staff-gender"
+                    name="genderId"
+                    required
+                    defaultValue={user.staffProfile?.genderId ? String(user.staffProfile.genderId) : ""}
+                    className={inputClass}
+                    options={[{ value: "1", label: c.male }, { value: "2", label: c.female }]}
+                  />
                 </Field>
                 <SubmitButton className={`${buttonClass.secondary} w-full`}>{c.save}</SubmitButton>
               </ActionForm>

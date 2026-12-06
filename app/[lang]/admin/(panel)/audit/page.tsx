@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Badge, buttonClass, EmptyState, inputClass, PageHeader, Pagination, PanelSkeleton } from "@/components/admin/ui";
+import { Select } from "@/components/ui/select";
 import { AUDIT_GROUPS, AUDIT_PAGE_SIZE, listAuditActors, listAuditLog, type AuditFilters } from "@/lib/admin/audit-log";
 import { requireAdmin } from "@/lib/auth/admin";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
@@ -50,14 +51,8 @@ async function Audit({ lang, searchParams, dict }: { lang: Locale; searchParams:
       <PageHeader title={t.title} subtitle={t.subtitle} />
 
       <form action={`/${lang}/admin/audit`} className="grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto_auto]">
-        <select name="actor" defaultValue={f.actor ?? ""} aria-label={t.filters.actor} className={inputClass}>
-          <option value="">{t.filters.allActors}</option>
-          {actors.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-        <select name="group" defaultValue={f.group ?? ""} aria-label={t.filters.group} className={inputClass}>
-          <option value="">{dict.common.all}</option>
-          {AUDIT_GROUPS.map((g) => <option key={g} value={g}>{t.groups[g]}</option>)}
-        </select>
+        <Select name="actor" defaultValue={f.actor ?? ""} aria-label={t.filters.actor} className={inputClass} options={[{ value: "", label: t.filters.allActors }, ...actors.map((a) => ({ value: a.id, label: a.name }))]} />
+        <Select name="group" defaultValue={f.group ?? ""} aria-label={t.filters.group} className={inputClass} options={[{ value: "", label: dict.common.all }, ...AUDIT_GROUPS.map((g) => ({ value: g, label: t.groups[g] }))]} />
         <input name="from" type="date" defaultValue={f.from ?? ""} aria-label={t.filters.from} className={inputClass} />
         <input name="to" type="date" defaultValue={f.to ?? ""} aria-label={t.filters.to} className={inputClass} />
         <button type="submit" className={buttonClass.primary}>{t.filters.apply}</button>

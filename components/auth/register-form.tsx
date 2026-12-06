@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { ArrowRightIcon } from "@/components/landing/icons";
+import { Select } from "@/components/ui/select";
 import type { RegisterError, RegisterState } from "@/lib/auth/registration";
 import type { Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
@@ -164,13 +165,7 @@ export function RegisterForm({
           </fieldset>
           <div>
             <FieldLabel htmlFor="reg-lang">{t.language}</FieldLabel>
-            <select id="reg-lang" name="language" defaultValue={v.language || lang} className={`${authInputClass} py-3`}>
-              {languages.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
+            <Select id="reg-lang" name="language" defaultValue={v.language || lang} className={`${authInputClass} py-3`} options={languages.map((l) => ({ value: l.code, label: l.label }))} />
           </div>
         </div>
 
