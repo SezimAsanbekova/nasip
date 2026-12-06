@@ -49,11 +49,11 @@ export default async function InvitePage({ params }: PageProps<"/[lang]/login/in
           <p className="mt-1.5 text-xs text-muted">{t.genderHint}</p>
         </fieldset>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t.password} htmlFor="inv-password" hint={t.passwordHint}>
-            <input id="inv-password" name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+          <Field label={t.password} htmlFor="inv-password">
+            <input id="inv-password" name="password" type="password" required maxLength={256} autoComplete="new-password" className={inputClass} />
           </Field>
           <Field label={t.password2} htmlFor="inv-password2">
-            <input id="inv-password2" name="password2" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+            <input id="inv-password2" name="password2" type="password" required maxLength={256} autoComplete="new-password" className={inputClass} />
           </Field>
         </div>
         <SubmitButton className={`${buttonClass.primary} w-full py-3`}>{t.submit}</SubmitButton>
