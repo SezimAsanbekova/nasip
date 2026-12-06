@@ -323,13 +323,20 @@ function ReviewSkeleton() {
   );
 }
 
-export default async function ModerationItemPage({ params, searchParams }: PageProps<"/[lang]/admin/moderation/[id]">) {
+type Props = PageProps<"/[lang]/admin/moderation/[id]">;
+
+/** id из адреса — данные запроса: читаем внутри Suspense, иначе Next.js блокирует пререндер. */
+async function Content({ params, searchParams }: { params: Props["params"]; searchParams: Props["searchParams"] }) {
   const { lang, id } = await params;
-  if (!hasLocale(lang) || !UUID_RE.test(id)) notFound();
+  if (!hasLocale(lang) || (!UUID_RE.test(id))) notFound();
   const dict = await getDictionary(lang);
+  return <Review lang={lang} id={id} searchParams={searchParams} t={dict.admin.moderation} />;
+}
+
+export default function ModerationItemPage({ params, searchParams }: Props) {
   return (
     <Suspense fallback={<ReviewSkeleton />}>
-      <Review lang={lang} id={id} searchParams={searchParams} t={dict.admin.moderation} />
+      <Content params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

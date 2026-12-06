@@ -68,13 +68,20 @@ async function PageEditor({ lang, id, searchParams, dict }: { lang: Locale; id: 
   );
 }
 
-export default async function ContentPageEditor({ params, searchParams }: PageProps<"/[lang]/admin/content/pages/[id]">) {
+type Props = PageProps<"/[lang]/admin/content/pages/[id]">;
+
+/** id из адреса — данные запроса: читаем внутри Suspense, иначе Next.js блокирует пререндер. */
+async function Content({ params, searchParams }: { params: Props["params"]; searchParams: Props["searchParams"] }) {
   const { lang, id } = await params;
   if (!hasLocale(lang) || (id !== "new" && !UUID_RE.test(id))) notFound();
   const dict = await getDictionary(lang);
+  return <PageEditor lang={lang} id={id} searchParams={searchParams} dict={dict.admin} />;
+}
+
+export default function ContentPageEditor({ params, searchParams }: Props) {
   return (
     <Suspense fallback={<PanelSkeleton />}>
-      <PageEditor lang={lang} id={id} searchParams={searchParams} dict={dict.admin} />
+      <Content params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

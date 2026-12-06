@@ -295,13 +295,20 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
   );
 }
 
-export default async function UserCardPage({ params, searchParams }: PageProps<"/[lang]/admin/users/[id]">) {
+type Props = PageProps<"/[lang]/admin/users/[id]">;
+
+/** id из адреса — данные запроса: читаем внутри Suspense, иначе Next.js блокирует пререндер. */
+async function Content({ params, searchParams }: { params: Props["params"]; searchParams: Props["searchParams"] }) {
   const { lang, id } = await params;
-  if (!hasLocale(lang) || !UUID_RE.test(id)) notFound();
+  if (!hasLocale(lang) || (!UUID_RE.test(id))) notFound();
   const dict = await getDictionary(lang);
+  return <UserCardView lang={lang} id={id} searchParams={searchParams} dict={dict.admin} />;
+}
+
+export default function UserCardPage({ params, searchParams }: Props) {
   return (
     <Suspense fallback={<PanelSkeleton />}>
-      <UserCardView lang={lang} id={id} searchParams={searchParams} dict={dict.admin} />
+      <Content params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

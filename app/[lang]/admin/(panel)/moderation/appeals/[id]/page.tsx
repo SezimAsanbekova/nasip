@@ -82,13 +82,20 @@ async function AppealView({ lang, id, dict }: { lang: Locale; id: string; dict: 
   );
 }
 
-export default async function AppealPage({ params }: PageProps<"/[lang]/admin/moderation/appeals/[id]">) {
+type Props = PageProps<"/[lang]/admin/moderation/appeals/[id]">;
+
+/** id из адреса — данные запроса: читаем внутри Suspense, иначе Next.js блокирует пререндер. */
+async function Content({ params }: { params: Props["params"] }) {
   const { lang, id } = await params;
-  if (!hasLocale(lang) || !UUID_RE.test(id)) notFound();
+  if (!hasLocale(lang) || (!UUID_RE.test(id))) notFound();
   const dict = await getDictionary(lang);
+  return <AppealView lang={lang} id={id} dict={dict.admin} />;
+}
+
+export default function AppealPage({ params }: Props) {
   return (
     <Suspense fallback={<PanelSkeleton />}>
-      <AppealView lang={lang} id={id} dict={dict.admin} />
+      <Content params={params} />
     </Suspense>
   );
 }
