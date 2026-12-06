@@ -61,6 +61,8 @@ export async function issueSession(userId: string, role: AuthRole, meta: Request
     select: { id: true },
   });
 
+  await prisma.user.update({ where: { id: userId }, data: { lastActiveAt: new Date() } });
+
   const accessToken = await signAccessToken({ userId, sessionId: session.id, role });
   const store = await cookies();
   store.set(ACCESS_COOKIE, accessToken, { ...cookieBase, maxAge: ACCESS_TTL_SECONDS });
@@ -83,7 +85,12 @@ export async function refreshAccessToken(refreshToken: string | undefined) {
   }
 
   const role = await resolveAuthRole(session.userId);
-  await prisma.userSession.update({ where: { id: session.id }, data: { lastUsedAt: new Date() } });
+  const now = new Date();
+  // Продление токена (раз в 15 минут, пока человек на сайте) — это и есть «был(а) в сети»
+  await prisma.$transaction([
+    prisma.userSession.update({ where: { id: session.id }, data: { lastUsedAt: now } }),
+    prisma.user.update({ where: { id: session.userId }, data: { lastActiveAt: now } }),
+  ]);
   const accessToken = await signAccessToken({ userId: session.userId, sessionId: session.id, role });
   return { accessToken, role, maxAge: ACCESS_TTL_SECONDS };
 }

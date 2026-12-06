@@ -94,22 +94,34 @@ export function DecisionPanel({
           </button>
         </div>
       ) : (
-        <form action={formAction} className="space-y-4 rounded-2xl border border-line bg-white p-4">
+        <form action={formAction} className="space-y-4">
           <input type="hidden" name="result" value={mode} />
-          <p className="font-display text-lg font-semibold text-navy">{mode === "rejected" ? (labels?.rejectTitle ?? t.rejectTitle) : t.changesTitle}</p>
+          <div className="flex items-center gap-2.5">
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${mode === "rejected" ? "bg-rose-soft text-rose-dark" : "bg-amber-50 text-amber-700"}`}>
+              {mode === "rejected" ? <BanIcon className="h-5 w-5" strokeWidth={2} /> : <AlertIcon className="h-5 w-5" strokeWidth={2} />}
+            </span>
+            <p className="font-display text-lg font-semibold text-navy">{mode === "rejected" ? (labels?.rejectTitle ?? t.rejectTitle) : t.changesTitle}</p>
+          </div>
 
           {reasons.length > 0 ? (
-          <fieldset>
-            <legend className="mb-2 text-sm font-semibold text-navy">{t.reason}</legend>
-            <div className="space-y-1.5">
-              {reasons.map((r) => (
-                <label key={r.id} className="flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 text-sm text-navy transition-colors hover:bg-blush has-checked:bg-blush has-checked:font-semibold">
-                  <input type="radio" name="reasonId" value={r.id} required className="mt-0.5 accent-rose" />
-                  {r.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold text-navy">{t.reason}</legend>
+              <div className="space-y-1.5">
+                {reasons.map((r) => (
+                  <label
+                    key={r.id}
+                    className="group flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white px-3.5 py-2.5 text-sm text-navy transition-colors hover:border-rose/40 has-checked:border-rose has-checked:bg-rose-soft/50 has-checked:font-semibold has-checked:text-rose-dark has-focus-visible:ring-4 has-focus-visible:ring-rose/15"
+                  >
+                    <input type="radio" name="reasonId" value={r.id} required className="sr-only" />
+                    {/* Свой кружок выбора в цветах сайта вместо системного */}
+                    <span aria-hidden="true" className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 border-line bg-white transition-colors group-has-checked:border-rose">
+                      <span className="h-2 w-2 scale-0 rounded-full bg-rose transition-transform group-has-checked:scale-100" />
+                    </span>
+                    <span className="leading-snug">{r.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           ) : null}
 
           <div>
@@ -124,27 +136,28 @@ export function DecisionPanel({
               maxLength={1000}
               rows={4}
               aria-describedby="decision-comment-hint"
-              className="w-full rounded-2xl border border-line px-4 py-3 text-sm text-navy outline-none transition focus:border-rose focus:ring-4 focus:ring-rose/15"
+              className="w-full rounded-2xl border border-line bg-white px-4 py-3 text-sm text-navy outline-none transition placeholder:text-muted/60 focus:border-rose focus:ring-4 focus:ring-rose/15"
             />
             <p id="decision-comment-hint" className="mt-1 text-xs text-muted">{labels?.commentHint ?? t.commentHint}</p>
           </div>
 
           {banAuthorLabel && mode === "rejected" ? (
-            <label className="flex items-center gap-2 text-sm font-semibold text-navy">
-              <input type="checkbox" name="banAuthor" value="1" className="accent-rose" />
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl bg-blush/60 px-3.5 py-2.5 text-sm font-semibold text-navy">
+              <input type="checkbox" name="banAuthor" value="1" className="h-4 w-4 accent-rose" />
               {banAuthorLabel}
             </label>
           ) : null}
 
-          <div className="flex gap-2">
+          <div className="grid gap-2">
             <button
               type="submit"
               disabled={pending}
-              className={`flex-1 rounded-full px-5 py-3 font-bold text-white transition-colors disabled:opacity-60 ${mode === "rejected" ? "bg-red-600 hover:bg-red-700" : "bg-amber-600 hover:bg-amber-700"}`}
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-rose-btn px-5 py-3 font-bold text-white shadow-lg shadow-rose-btn/25 transition-colors hover:bg-rose-btn-hover disabled:opacity-60"
             >
+              {pending ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" /> : null}
               {t.submit}
             </button>
-            <button type="button" onClick={() => setMode(null)} className="rounded-full border border-line px-5 py-3 font-semibold text-navy hover:bg-blush">
+            <button type="button" onClick={() => setMode(null)} className="w-full rounded-full px-5 py-2.5 text-sm font-semibold text-muted transition-colors hover:bg-blush hover:text-navy">
               {t.cancel}
             </button>
           </div>

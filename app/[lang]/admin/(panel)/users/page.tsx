@@ -5,7 +5,7 @@ import { Badge, buttonClass, DataTable, EmptyState, FilterBar, FilterGroup, inpu
 import { releaseExpiredBans } from "@/lib/admin/sanctions";
 import { listUsers, ROLE_FILTERS, USER_STATUSES, USERS_PAGE_SIZE, type UserFilters } from "@/lib/admin/users";
 import { requireAdmin } from "@/lib/auth/admin";
-import { can } from "@/lib/auth/permissions";
+import { can, panelBase } from "@/lib/auth/permissions";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 
@@ -23,7 +23,7 @@ function parse(sp: Search): UserFilters {
   };
 }
 
-function hrefFor(lang: Locale, f: UserFilters, patch: Partial<UserFilters>) {
+function hrefFor(base: string, f: UserFilters, patch: Partial<UserFilters>) {
   const next = { ...f, page: 1, ...patch };
   const p = new URLSearchParams();
   if (next.q) p.set("q", next.q);
@@ -32,11 +32,12 @@ function hrefFor(lang: Locale, f: UserFilters, patch: Partial<UserFilters>) {
   if (next.gender) p.set("gender", String(next.gender));
   if (next.page > 1) p.set("page", String(next.page));
   const qs = p.toString();
-  return `/${lang}/admin/users${qs ? `?${qs}` : ""}`;
+  return `${base}/users${qs ? `?${qs}` : ""}`;
 }
 
 async function Users({ lang, searchParams, dict }: { lang: Locale; searchParams: Promise<Search>; dict: Dictionary["admin"] }) {
   const admin = await requireAdmin(lang, "users");
+  const base = panelBase(lang, admin.role);
   await releaseExpiredBans();
   const f = parse(await searchParams);
   const { rows, total } = await listUsers(f);
@@ -50,10 +51,10 @@ async function Users({ lang, searchParams, dict }: { lang: Locale; searchParams:
       <PageHeader
         title={t.title}
         subtitle={t.subtitle}
-        actions={can(admin.role, "users.manageStaff") ? <Link href={`/${lang}/admin/users/new`} className={buttonClass.primary}>{t.createStaff}</Link> : null}
+        actions={can(admin.role, "users.manageStaff") ? <Link href={`${base}/users/new`} className={buttonClass.primary}>{t.createStaff}</Link> : null}
       />
 
-      <form action={`/${lang}/admin/users`} className="flex gap-2" role="search">
+      <form action={`${base}/users`} className="flex gap-2" role="search">
         {f.status ? <input type="hidden" name="status" value={f.status} /> : null}
         {f.role ? <input type="hidden" name="role" value={f.role} /> : null}
         <input name="q" defaultValue={f.q} placeholder={t.searchPlaceholder} aria-label={t.subtitle} className={inputClass} maxLength={100} />
@@ -64,20 +65,20 @@ async function Users({ lang, searchParams, dict }: { lang: Locale; searchParams:
         <FilterGroup
           label={t.filters.status}
           options={[
-            { href: hrefFor(lang, f, { status: null }), label: c.all, active: !f.status },
-            ...(["active", "suspended", "banned", "pending_verification"] as const).map((s) => ({ href: hrefFor(lang, f, { status: s }), label: t.status[s], active: f.status === s })),
+            { href: hrefFor(base, f, { status: null }), label: c.all, active: !f.status },
+            ...(["active", "suspended", "banned", "pending_verification"] as const).map((s) => ({ href: hrefFor(base, f, { status: s }), label: t.status[s], active: f.status === s })),
           ]}
         />
         <FilterGroup
           label={t.filters.role}
-          options={[{ href: hrefFor(lang, f, { role: null }), label: c.all, active: !f.role }, ...ROLE_FILTERS.map((r) => ({ href: hrefFor(lang, f, { role: r }), label: t.roles[r], active: f.role === r }))]}
+          options={[{ href: hrefFor(base, f, { role: null }), label: c.all, active: !f.role }, ...ROLE_FILTERS.map((r) => ({ href: hrefFor(base, f, { role: r }), label: t.roles[r], active: f.role === r }))]}
         />
         <FilterGroup
           label={t.filters.gender}
           options={[
-            { href: hrefFor(lang, f, { gender: null }), label: c.all, active: !f.gender },
-            { href: hrefFor(lang, f, { gender: 1 }), label: c.male, active: f.gender === 1 },
-            { href: hrefFor(lang, f, { gender: 2 }), label: c.female, active: f.gender === 2 },
+            { href: hrefFor(base, f, { gender: null }), label: c.all, active: !f.gender },
+            { href: hrefFor(base, f, { gender: 1 }), label: c.male, active: f.gender === 1 },
+            { href: hrefFor(base, f, { gender: 2 }), label: c.female, active: f.gender === 2 },
           ]}
         />
       </FilterBar>
@@ -89,7 +90,7 @@ async function Users({ lang, searchParams, dict }: { lang: Locale; searchParams:
           {rows.map((u) => (
             <tr key={u.id} className="transition-colors hover:bg-blush/50">
               <td className="px-4 py-3">
-                <Link href={`/${lang}/admin/users/${u.id}`} className="font-semibold text-navy hover:text-rose">
+                <Link href={`${base}/users/${u.id}`} className="font-semibold text-navy hover:text-rose">
                   {u.name ?? dict.moderation.unnamed}
                 </Link>
                 <div className="mt-1 flex flex-wrap gap-1">
@@ -111,7 +112,7 @@ async function Users({ lang, searchParams, dict }: { lang: Locale; searchParams:
         </DataTable>
       )}
 
-      <Pagination page={f.page} pages={Math.max(1, Math.ceil(total / USERS_PAGE_SIZE))} hrefFor={(page) => hrefFor(lang, f, { page })} t={c.pagination} />
+      <Pagination page={f.page} pages={Math.max(1, Math.ceil(total / USERS_PAGE_SIZE))} hrefFor={(page) => hrefFor(base, f, { page })} t={c.pagination} />
     </div>
   );
 }

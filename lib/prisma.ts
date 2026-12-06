@@ -28,7 +28,10 @@ function createPrismaClient() {
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set");
   }
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  // Сессия БД — в UTC: адаптер передаёт и читает время без смещения пояса. При поясе
+  // сервера Asia/Bishkek все даты из приложения уезжали на 6 часов назад, и сравнения
+  // с now() в SQL (просрочка, блокировка элемента очереди модерации) ломались.
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString, options: "-c TimeZone=UTC" }) });
 }
 
 function getClient() {

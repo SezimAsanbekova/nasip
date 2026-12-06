@@ -5,6 +5,7 @@ import { FilterBar, FilterGroup } from "@/components/admin/ui";
 import { AlertIcon, CheckIcon } from "@/components/landing/icons";
 import { getQueueCounts, listQueue, PAGE_SIZE, PRIORITIES, QUEUE_TABS, type QueueFilters, type QueueRow, type QueueTab } from "@/lib/admin/moderation";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import type { Priority } from "@/lib/generated/prisma/client";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
@@ -24,13 +25,13 @@ function parseFilters(sp: Search): QueueFilters & { done: boolean } {
   return { tab, gender, priority, page, done: one("done") === "1" };
 }
 
-function href(lang: Locale, f: QueueFilters, patch: Partial<QueueFilters>) {
+function href(base: string, f: QueueFilters, patch: Partial<QueueFilters>) {
   const next = { ...f, page: 1, ...patch };
   const params = new URLSearchParams({ tab: next.tab });
   if (next.gender) params.set("gender", String(next.gender));
   if (next.priority) params.set("priority", next.priority);
   if (next.page > 1) params.set("page", String(next.page));
-  return `/${lang}/admin/moderation?${params}`;
+  return `${base}/moderation?${params}`;
 }
 
 const PRIORITY_STYLE: Record<Priority, string> = {
@@ -58,6 +59,7 @@ function waitingFor(date: Date, locale: string) {
 
 async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Promise<Search>; t: Texts }) {
   const admin = await requireAdmin(lang, "moderation");
+  const base = panelBase(lang, admin.role);
   const f = parseFilters(await searchParams);
   const viewer = { id: admin.id, genderId: admin.genderId };
   const [counts, { rows, total }] = await Promise.all([getQueueCounts(viewer), listQueue(f, viewer)]);
@@ -89,7 +91,7 @@ async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Pr
           return (
             <Link
               key={tab}
-              href={href(lang, f, { tab, gender: f.gender, priority: null })}
+              href={href(base, f, { tab, gender: f.gender, priority: null })}
               aria-current={active ? "page" : undefined}
               className={`flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${
                 active ? "bg-white text-rose shadow-[0_8px_24px_-12px_rgba(236,106,156,0.45)]" : "text-navy/75 hover:bg-white/70 hover:text-rose"
@@ -108,17 +110,17 @@ async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Pr
         <FilterGroup
           label={t.filters.gender}
           options={[
-            { href: href(lang, f, { gender: null }), label: t.filters.all, active: f.gender === null },
-            { href: href(lang, f, { gender: 1 }), label: t.filters.male, active: f.gender === 1 },
-            { href: href(lang, f, { gender: 2 }), label: t.filters.female, active: f.gender === 2 },
+            { href: href(base, f, { gender: null }), label: t.filters.all, active: f.gender === null },
+            { href: href(base, f, { gender: 1 }), label: t.filters.male, active: f.gender === 1 },
+            { href: href(base, f, { gender: 2 }), label: t.filters.female, active: f.gender === 2 },
           ]}
         />
         {f.tab !== "appeal" ? (
           <FilterGroup
             label={t.filters.priority}
             options={[
-              { href: href(lang, f, { priority: null }), label: t.filters.all, active: f.priority === null },
-              ...PRIORITIES.map((p) => ({ href: href(lang, f, { priority: p }), label: t.priority[p], active: f.priority === p })),
+              { href: href(base, f, { priority: null }), label: t.filters.all, active: f.priority === null },
+              ...PRIORITIES.map((p) => ({ href: href(base, f, { priority: p }), label: t.priority[p], active: f.priority === p })),
             ]}
           />
         ) : null}
@@ -170,10 +172,10 @@ async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Pr
                 <Link
                   href={
                     f.tab === "report"
-                      ? `/${lang}/admin/reports/${row.entityId}`
+                      ? `${base}/reports/${row.entityId}`
                       : f.tab === "appeal"
-                        ? `/${lang}/admin/moderation/appeals/${row.entityId}`
-                        : `/${lang}/admin/moderation/${row.id}`
+                        ? `${base}/moderation/appeals/${row.entityId}`
+                        : `${base}/moderation/${row.id}`
                   }
                   className="block transition-colors hover:bg-blush/60"
                 >
@@ -187,9 +189,9 @@ async function Queue({ lang, searchParams, t }: { lang: Locale; searchParams: Pr
 
       {pages > 1 ? (
         <nav className="flex items-center justify-between text-sm font-semibold" aria-label={fill(t.pagination.page, { page: f.page, pages })}>
-          {f.page > 1 ? <Link href={href(lang, f, { page: f.page - 1 })} className="text-rose hover:text-rose-dark">← {t.pagination.prev}</Link> : <span />}
+          {f.page > 1 ? <Link href={href(base, f, { page: f.page - 1 })} className="text-rose hover:text-rose-dark">← {t.pagination.prev}</Link> : <span />}
           <span className="text-muted">{fill(t.pagination.page, { page: f.page, pages })}</span>
-          {f.page < pages ? <Link href={href(lang, f, { page: f.page + 1 })} className="text-rose hover:text-rose-dark">{t.pagination.next} →</Link> : <span />}
+          {f.page < pages ? <Link href={href(base, f, { page: f.page + 1 })} className="text-rose hover:text-rose-dark">{t.pagination.next} →</Link> : <span />}
         </nav>
       ) : null}
     </div>

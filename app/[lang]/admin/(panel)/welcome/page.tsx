@@ -4,13 +4,14 @@ import { ActionForm, SubmitButton } from "@/components/admin/forms";
 import { buttonClass, Card, Field, inputClass, PanelSkeleton } from "@/components/admin/ui";
 import { ShieldCheckIcon } from "@/components/landing/icons";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { completeStaffProfileAction } from "./actions";
 
 async function Welcome({ lang, dict }: { lang: Locale; dict: Dictionary["admin"] }) {
   const admin = await requireAdmin(lang, "self");
-  if (admin.genderId !== null) redirect(`/${lang}/admin`);
+  if (admin.genderId !== null) redirect(panelBase(lang, admin.role));
   const t = dict.welcome;
   const c = dict.common;
   const messages = { ...c.errors, ...dict.users.card.messages };

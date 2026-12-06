@@ -24,6 +24,7 @@ import { getDashboardData, parsePeriod, PERIODS, type DashboardData, type KpiMet
 import { getStaffActivity, type StaffActivityRow } from "@/lib/admin/staff-activity";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 
@@ -36,13 +37,13 @@ const fill = (text: string, values: Record<string, string | number>) =>
 // ---------------------------------------------------------------------------
 // Фильтр периода — одна строка над всеми данными, управляет всем ниже
 // ---------------------------------------------------------------------------
-function PeriodFilter({ lang, period, t }: { lang: Locale; period: Period; t: Texts }) {
+function PeriodFilter({ base, period, t }: { base: string; period: Period; t: Texts }) {
   return (
     <nav aria-label={t.period} className="flex rounded-full border border-line bg-white p-1 text-sm font-semibold">
       {PERIODS.map((p) => (
         <Link
           key={p}
-          href={`/${lang}/admin?period=${p}`}
+          href={`${base}?period=${p}`}
           scroll={false}
           aria-current={p === period ? "page" : undefined}
           className={`rounded-full px-3.5 py-1.5 transition-colors ${p === period ? "bg-rose-btn text-white" : "text-muted hover:text-rose"}`}
@@ -150,7 +151,7 @@ function KpiTile({ icon: IconCmp, label, value, children }: { icon: Icon; label:
 // ---------------------------------------------------------------------------
 // Работа сотрудников — только для администратора
 // ---------------------------------------------------------------------------
-function StaffActivity({ rows, lang, t, roles, dateTime }: { rows: StaffActivityRow[]; lang: Locale; t: Texts["staff"]; roles: Record<"admin" | "moderator", string>; dateTime: Intl.DateTimeFormat }) {
+function StaffActivity({ rows, base, t, roles, dateTime }: { rows: StaffActivityRow[]; base: string; t: Texts["staff"]; roles: Record<"admin" | "moderator", string>; dateTime: Intl.DateTimeFormat }) {
   const cell = (n: number) => <td className={`px-4 py-3 text-right tabular-nums ${n > 0 ? "font-semibold text-navy" : "text-muted"}`}>{n}</td>;
   return (
     <section className="rounded-3xl border border-line bg-white p-5 sm:p-6">
@@ -174,7 +175,7 @@ function StaffActivity({ rows, lang, t, roles, dateTime }: { rows: StaffActivity
             {rows.map((r) => (
               <tr key={r.userId}>
                 <td className="px-4 py-3">
-                  <Link href={`/${lang}/admin/users/${r.userId}`} className="font-semibold text-navy hover:text-rose">{r.name ?? r.email}</Link>
+                  <Link href={`${base}/users/${r.userId}`} className="font-semibold text-navy hover:text-rose">{r.name ?? r.email}</Link>
                   <div className="text-xs text-muted">{roles[r.role]}{r.name ? "" : ` · ${t.noProfile}`}</div>
                 </td>
                 {cell(r.approved)}
@@ -184,7 +185,7 @@ function StaffActivity({ rows, lang, t, roles, dateTime }: { rows: StaffActivity
                 {cell(r.appeals)}
                 <td className="px-4 py-3 whitespace-nowrap text-navy/80">{r.lastActionAt ? dateTime.format(r.lastActionAt) : t.never}</td>
                 <td className="px-4 py-3 text-right">
-                  <Link href={`/${lang}/admin/audit?actor=${r.userId}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{t.log} →</Link>
+                  <Link href={`${base}/audit?actor=${r.userId}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{t.log} →</Link>
                 </td>
               </tr>
             ))}
@@ -198,6 +199,7 @@ function StaffActivity({ rows, lang, t, roles, dateTime }: { rows: StaffActivity
 // ---------------------------------------------------------------------------
 async function Dashboard({ lang, searchParams, t, roles }: { lang: Locale; searchParams: Promise<Record<string, string | string[] | undefined>>; t: Texts; roles: Record<"admin" | "moderator", string> }) {
   const admin = await requireAdmin(lang);
+  const base = panelBase(lang, admin.role);
   const period = parsePeriod((await searchParams).period);
   const [data, logins] = await Promise.all([
     getDashboardData(period, lang),
@@ -239,7 +241,7 @@ async function Dashboard({ lang, searchParams, t, roles }: { lang: Locale; searc
             {previousLogin ? fill(t.lastLogin, { date: dateTime.format(previousLogin) }) : t.firstLogin}
           </p>
         </div>
-        <PeriodFilter lang={lang} period={period} t={t} />
+        <PeriodFilter base={base} period={period} t={t} />
       </div>
 
       <Attention data={data.attention} t={t.attention} num={num} />
@@ -265,7 +267,7 @@ async function Dashboard({ lang, searchParams, t, roles }: { lang: Locale; searc
 
       <TrendChart series={data.trends} dayLabels={dayLabels} t={t.trend} />
 
-      {staff ? <StaffActivity rows={staff} lang={lang} t={t.staff} roles={roles} dateTime={dateTime} /> : null}
+      {staff ? <StaffActivity rows={staff} base={base} t={t.staff} roles={roles} dateTime={dateTime} /> : null}
 
       <section className="rounded-3xl border border-line bg-white p-5 sm:p-6">
         <h2 className="font-display text-lg font-semibold text-navy">{t.demographics.title}</h2>

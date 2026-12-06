@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Badge, DataTable, EmptyState, FilterBar, FilterGroup, PageHeader, Pagination, PanelSkeleton, type Tone } from "@/components/admin/ui";
 import { listReports, REPORT_REASONS, REPORT_STATUSES, REPORTS_PAGE_SIZE, type ReportFilters } from "@/lib/admin/reports";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import type { ReportStatus } from "@/lib/generated/prisma/client";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
@@ -20,18 +21,19 @@ function parse(sp: Search): ReportFilters {
   };
 }
 
-function hrefFor(lang: Locale, f: ReportFilters, patch: Partial<ReportFilters>) {
+function hrefFor(base: string, f: ReportFilters, patch: Partial<ReportFilters>) {
   const next = { ...f, page: 1, ...patch };
   const p = new URLSearchParams();
   if (next.status !== "active") p.set("status", next.status);
   if (next.reason) p.set("reason", next.reason);
   if (next.page > 1) p.set("page", String(next.page));
   const qs = p.toString();
-  return `/${lang}/admin/reports${qs ? `?${qs}` : ""}`;
+  return `${base}/reports${qs ? `?${qs}` : ""}`;
 }
 
 async function Reports({ lang, searchParams, dict }: { lang: Locale; searchParams: Promise<Search>; dict: Dictionary["admin"] }) {
-  await requireAdmin(lang, "reports");
+  const admin = await requireAdmin(lang, "reports");
+  const base = panelBase(lang, admin.role);
   const f = parse(await searchParams);
   const { rows, total } = await listReports(f);
   const t = dict.reports;
@@ -46,13 +48,13 @@ async function Reports({ lang, searchParams, dict }: { lang: Locale; searchParam
         <FilterGroup
           label={t.filters.status}
           options={[
-            { href: hrefFor(lang, f, { status: "active" }), label: t.filters.active, active: f.status === "active" },
-            ...REPORT_STATUSES.map((s) => ({ href: hrefFor(lang, f, { status: s }), label: t.status[s], active: f.status === s })),
+            { href: hrefFor(base, f, { status: "active" }), label: t.filters.active, active: f.status === "active" },
+            ...REPORT_STATUSES.map((s) => ({ href: hrefFor(base, f, { status: s }), label: t.status[s], active: f.status === s })),
           ]}
         />
         <FilterGroup
           label={t.filters.reason}
-          options={[{ href: hrefFor(lang, f, { reason: null }), label: c.all, active: !f.reason }, ...REPORT_REASONS.map((r) => ({ href: hrefFor(lang, f, { reason: r }), label: t.reasons[r], active: f.reason === r }))]}
+          options={[{ href: hrefFor(base, f, { reason: null }), label: c.all, active: !f.reason }, ...REPORT_REASONS.map((r) => ({ href: hrefFor(base, f, { reason: r }), label: t.reasons[r], active: f.reason === r }))]}
         />
       </FilterBar>
 
@@ -63,7 +65,7 @@ async function Reports({ lang, searchParams, dict }: { lang: Locale; searchParam
           {rows.map((r) => (
             <tr key={r.id} className="transition-colors hover:bg-blush/50">
               <td className="px-4 py-3">
-                <Link href={`/${lang}/admin/reports/${r.id}`} className="font-semibold text-navy hover:text-rose">{t.reasons[r.reason]}</Link>
+                <Link href={`${base}/reports/${r.id}`} className="font-semibold text-navy hover:text-rose">{t.reasons[r.reason]}</Link>
                 <div className="mt-1 flex flex-wrap gap-1">
                   {r.isEmergency ? <Badge tone="danger">{t.emergency}</Badge> : null}
                   {r.priority === "urgent" || r.priority === "high" ? <Badge tone="warning">{dict.moderation.priority[r.priority]}</Badge> : null}
@@ -83,7 +85,7 @@ async function Reports({ lang, searchParams, dict }: { lang: Locale; searchParam
         </DataTable>
       )}
 
-      <Pagination page={f.page} pages={Math.max(1, Math.ceil(total / REPORTS_PAGE_SIZE))} hrefFor={(page) => hrefFor(lang, f, { page })} t={c.pagination} />
+      <Pagination page={f.page} pages={Math.max(1, Math.ceil(total / REPORTS_PAGE_SIZE))} hrefFor={(page) => hrefFor(base, f, { page })} t={c.pagination} />
     </div>
   );
 }

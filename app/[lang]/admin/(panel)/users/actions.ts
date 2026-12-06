@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { randomBytes } from "node:crypto";
 import type { FormState } from "@/components/admin/forms";
 import { banUser, unbanUser, type BanType } from "@/lib/admin/sanctions";
@@ -40,6 +41,7 @@ export async function blockUserAction(lang: string, userId: string, _prev: FormS
 
   await prisma.$transaction((tx) => banUser(tx, { userId, type, days, reason, issuedById: admin.id }));
   await audit(admin, "user.block", userId, { type, days: type === "temporary_ban" ? days : null }, reason);
+  refresh();
   return { ok: true, message: "blocked" };
 }
 
@@ -51,6 +53,7 @@ export async function unblockUserAction(lang: string, userId: string, _prev: For
 
   await prisma.$transaction((tx) => unbanUser(tx, { userId, revokedById: admin.id }));
   await audit(admin, "user.unblock", userId, undefined, reason);
+  refresh();
   return { ok: true, message: "unblocked" };
 }
 
@@ -75,6 +78,7 @@ export async function setRoleAction(lang: string, userId: string, _prev: FormSta
     }
   });
   await audit(admin, grant ? "role.grant" : "role.revoke", userId, { role });
+  refresh();
   return { ok: true, message: grant ? "roleGranted" : "roleRevoked" };
 }
 
@@ -89,6 +93,7 @@ export async function saveStaffAction(lang: string, userId: string, _prev: FormS
 
   await prisma.staffProfile.upsert({ where: { userId }, update: { displayName, genderId }, create: { userId, displayName, genderId } });
   await audit(admin, "staff.update", userId, { displayName, genderId });
+  refresh();
   return { ok: true, message: "saved" };
 }
 
@@ -97,6 +102,7 @@ export async function revokeSessionsAction(lang: string, userId: string): Promis
   if (!can(admin.role, "users.revokeSessions")) return { error: "forbidden" };
   const { count } = await prisma.userSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date(), revokeReason: "admin_revoked" } });
   await audit(admin, "user.sessions_revoke", userId, { count });
+  refresh();
   return { ok: true, message: "sessionsRevoked" };
 }
 

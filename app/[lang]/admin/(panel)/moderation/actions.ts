@@ -1,18 +1,19 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { canViewSensitive, findNextItem, LOCK_MINUTES } from "@/lib/admin/moderation";
+import { canViewSensitive, findNextItem, isOwnSanction, LOCK_MINUTES } from "@/lib/admin/moderation";
 import { banUser, unbanUser } from "@/lib/admin/sanctions";
 import { writeAudit } from "@/lib/audit";
 import { getRequestMeta } from "@/lib/auth/request";
 import { requireAdmin, type AdminIdentity } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import type { ModerationDecisionResult, Prisma } from "@/lib/generated/prisma/client";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { prisma } from "@/lib/prisma";
 import { parseSnapshot, snapshotToProfileUpdate } from "@/lib/profile/snapshot";
 
-export type DecisionError = "not_assigned" | "already_done" | "reason_required" | "comment_required" | "forbidden" | "invalid";
+export type DecisionError = "not_assigned" | "already_done" | "reason_required" | "comment_required" | "forbidden" | "own_sanction" | "invalid";
 export type DecisionState = { error?: DecisionError };
 
 const COMMENT_MIN = 5;
@@ -53,7 +54,7 @@ export async function claimAction(lang: string, id: string) {
       data: { assignedToId: admin.id, lockedAt: new Date(), status: "in_progress" },
     });
   }
-  redirect(`/${locale}/admin/moderation/${id}`);
+  redirect(`${panelBase(locale, admin.role)}/moderation/${id}`);
 }
 
 /** Вернуть элемент в очередь без решения. */
@@ -64,7 +65,7 @@ export async function releaseAction(lang: string, id: string, tab: string) {
     where: { id, assignedToId: admin.id, status: "in_progress" },
     data: { assignedToId: null, lockedAt: null, status: "pending" },
   });
-  redirect(`/${locale}/admin/moderation?tab=${encodeURIComponent(tab)}`);
+  redirect(`${panelBase(locale, admin.role)}/moderation?tab=${encodeURIComponent(tab)}`);
 }
 
 class DecisionConflict extends Error {}
@@ -273,9 +274,9 @@ export async function decideAction(lang: string, id: string, _prev: DecisionStat
       where: { id: next, status: { not: "completed" }, OR: [{ assignedToId: null }, { assignedToId: admin.id }] },
       data: { assignedToId: admin.id, lockedAt: new Date(), status: "in_progress" },
     });
-    redirect(`/${locale}/admin/moderation/${next}?done=1`);
+    redirect(`${panelBase(locale, admin.role)}/moderation/${next}?done=1`);
   }
-  redirect(`/${locale}/admin/moderation?tab=${item.entityType}&done=1`);
+  redirect(`${panelBase(locale, admin.role)}/moderation?tab=${item.entityType}&done=1`);
 }
 
 /**
@@ -291,7 +292,13 @@ export async function decideAppealAction(lang: string, id: string, _prev: Decisi
 
   const appeal = await prisma.moderationAppeal.findUnique({
     where: { id },
-    select: { status: true, userId: true, sanction: { select: { id: true, type: true } }, user: { select: { preferredLanguageCode: true } } },
+    select: {
+      status: true,
+      userId: true,
+      sanction: { select: { id: true, type: true, issuedById: true } },
+      violation: { select: { sanction: { select: { issuedById: true } } } },
+      user: { select: { preferredLanguageCode: true } },
+    },
   });
   // Удовлетворение можно без текста — пользователь получит стандартный ответ на своём языке
   if (result === "approved" && !decision && appeal) {
@@ -302,6 +309,7 @@ export async function decideAppealAction(lang: string, id: string, _prev: Decisi
   if (!appeal) return { error: "invalid" };
   if (appeal.status !== "pending") return { error: "already_done" };
   if (appeal.userId === admin.id) return { error: "forbidden" };
+  if (isOwnSanction(admin, appeal)) return { error: "own_sanction" };
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -342,5 +350,5 @@ export async function decideAppealAction(lang: string, id: string, _prev: Decisi
     reason: decision,
     meta: await getRequestMeta(),
   });
-  redirect(`/${locale}/admin/moderation?tab=appeal&done=1`);
+  redirect(`${panelBase(locale, admin.role)}/moderation?tab=appeal&done=1`);
 }

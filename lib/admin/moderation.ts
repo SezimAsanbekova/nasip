@@ -443,10 +443,19 @@ export async function getAppeal(id: string) {
       createdAt: true,
       user: { select: { id: true, email: true, phone: true, status: true, profile: { select: { firstName: true } } } },
       reviewedBy: { select: { email: true, staffProfile: { select: { displayName: true } } } },
-      sanction: { select: { id: true, type: true, reason: true, startsAt: true, endsAt: true, revokedAt: true } },
-      violation: { select: { violationType: true, severity: true, detectedBy: true, createdAt: true } },
+      sanction: { select: { id: true, type: true, reason: true, startsAt: true, endsAt: true, revokedAt: true, issuedById: true } },
+      violation: { select: { violationType: true, severity: true, detectedBy: true, createdAt: true, sanction: { select: { issuedById: true } } } },
     },
   });
+}
+
+/**
+ * Апелляцию на свою же санкцию модератор не рассматривает — её смотрит другой
+ * сотрудник (администратор может всегда: у него полный доступ).
+ */
+export function isOwnSanction(viewer: { id: string; role: string }, appeal: { sanction: { issuedById: string | null } | null; violation: { sanction: { issuedById: string | null } | null } | null }) {
+  const issuer = appeal.sanction?.issuedById ?? appeal.violation?.sanction?.issuedById ?? null;
+  return viewer.role !== "admin" && issuer === viewer.id;
 }
 
 /** Следующий свободный элемент той же вкладки — чтобы модератор шёл по очереди без возврата к списку. */

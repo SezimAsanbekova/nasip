@@ -6,6 +6,7 @@ import { DiffTable, type DiffRow } from "@/components/admin/moderation/diff-tabl
 import { AlertIcon, CheckIcon, ShieldCheckIcon } from "@/components/landing/icons";
 import { getQueueItem, getReasons, type PhotoInfo, type QueueItem } from "@/lib/admin/moderation";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { SNAPSHOT_FIELDS, type ProfileSnapshot, type SnapshotField } from "@/lib/profile/snapshot";
@@ -175,6 +176,7 @@ function MainContent({ item, t, ti, locale, dateTime }: { item: Reviewable; t: T
 
 async function Review({ lang, id, searchParams, t }: { lang: Locale; id: string; searchParams: Promise<Search>; t: Texts }) {
   const admin = await requireAdmin(lang, "moderation");
+  const panel = panelBase(lang, admin.role);
   const done = (await searchParams).done === "1";
   const item = await getQueueItem(id, { id: admin.id, genderId: admin.genderId }, lang);
   if (!item) notFound();
@@ -193,7 +195,7 @@ async function Review({ lang, id, searchParams, t }: { lang: Locale; id: string;
 
   return (
     <div className="space-y-5">
-      <Link href={`/${lang}/admin/moderation?tab=${tab}`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">
+      <Link href={`${panel}/moderation?tab=${tab}`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">
         ← {ti.back}
       </Link>
 
@@ -288,7 +290,7 @@ async function Review({ lang, id, searchParams, t }: { lang: Locale; id: string;
                     <dd className="font-semibold text-navy">{subject.isVerified ? ti.subject.verified : ti.subject.notVerified}</dd>
                   </div>
                 </dl>
-                <Link href={`/${lang}/admin/users/${subject.userId}`} className="mt-3 inline-flex text-sm font-semibold text-rose hover:text-rose-dark">
+                <Link href={`${panel}/users/${subject.userId}`} className="mt-3 inline-flex text-sm font-semibold text-rose hover:text-rose-dark">
                   {ti.appeal.openUser} →
                 </Link>
               </Card>

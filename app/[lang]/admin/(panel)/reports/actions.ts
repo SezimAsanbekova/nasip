@@ -1,10 +1,12 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/admin/forms";
 import { banUser } from "@/lib/admin/sanctions";
 import { writeAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import { getRequestMeta } from "@/lib/auth/request";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { prisma } from "@/lib/prisma";
@@ -37,7 +39,7 @@ export async function claimReportAction(lang: string, id: string) {
       meta: await getRequestMeta(),
     });
   }
-  redirect(`/${locale}/admin/reports/${id}`);
+  redirect(`${panelBase(locale, admin.role)}/reports/${id}`);
 }
 
 /** Решение по жалобе: отклонить, предупредить или заблокировать — всегда с текстом решения. */
@@ -108,5 +110,7 @@ export async function resolveReportAction(lang: string, id: string, _prev: FormS
     reason: resolution,
     meta: await getRequestMeta(),
   });
+  // Страница жалобы перерисуется: статус «Решена», форма решения скрывается
+  refresh();
   return { ok: true, message: "resolved" };
 }

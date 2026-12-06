@@ -6,20 +6,21 @@ import { InviteForm } from "@/components/admin/invite-form";
 import { buttonClass, Card, Field, inputClass, Notice, PageHeader, PanelSkeleton } from "@/components/admin/ui";
 import { Select } from "@/components/ui/select";
 import { requireAdmin } from "@/lib/auth/admin";
-import { can } from "@/lib/auth/permissions";
+import { can, panelBase } from "@/lib/auth/permissions";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { createStaffAction } from "../actions";
 
 async function CreateStaff({ lang, dict }: { lang: Locale; dict: Dictionary["admin"] }) {
   const admin = await requireAdmin(lang, "users");
+  const base = panelBase(lang, admin.role);
   if (!can(admin.role, "users.manageStaff")) notFound();
   const t = dict.users;
   const messages = { ...dict.common.errors, ...t.card.messages, ...t.create.errors, ...t.invite.messages };
 
   return (
     <div className="max-w-2xl space-y-5">
-      <Link href={`/${lang}/admin/users`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {t.card.back}</Link>
+      <Link href={`${base}/users`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {t.card.back}</Link>
       <PageHeader title={t.create.title} subtitle={t.create.subtitle} />
       <Notice tone="info">{t.create.onboardingNote}</Notice>
       <Card>

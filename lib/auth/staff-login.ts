@@ -17,7 +17,7 @@ import { isLoginLocked, recordLoginFailure } from "@/lib/auth/rate-limit";
 import { getRequestMeta, type RequestMeta } from "@/lib/auth/request";
 import { endCurrentSession, issueSession, resolveAuthRole } from "@/lib/auth/session";
 import { ADMIN_CHALLENGE_COOKIE, STAFF_CHALLENGE_COOKIE, signChallengeToken, verifyChallengeToken, type AuthRole } from "@/lib/auth/tokens";
-import { hasLocale, type Locale } from "@/lib/i18n/config";
+import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { prisma } from "@/lib/prisma";
 import { getSettingString } from "@/lib/settings";
@@ -34,6 +34,9 @@ export { parseIdentifier };
 export type LoginError =
   | "invalid_input"
   | "not_verified"
+  | "blocked"
+  | "blocked_forever"
+  | "blocked_plain"
   | "invalid_credentials"
   | "locked"
   | "telegram_not_configured"
@@ -50,8 +53,8 @@ export type LoginError =
 export type LoginState = {
   step: "credentials" | "code";
   error?: LoginError;
-  /** Подстановки в текст ошибки: {seconds}, {attempts} */
-  errorParams?: Record<string, number>;
+  /** Подстановки в текст ошибки: {seconds}, {attempts}, {date}, {reason} */
+  errorParams?: Record<string, string | number>;
   notice?: "resent";
   /** Когда можно запросить код повторно (ms since epoch) */
   resendAt?: number;
@@ -147,6 +150,11 @@ async function submitCredentials(audience: LoginAudience, lang: Locale, formData
 
   const passwordOk = await verifyPassword(user?.passwordHash ?? null, password);
   const role = user && passwordOk && user.status === "active" ? await resolveAuthRole(user.id) : null;
+  // Пароль верный, но аккаунт заблокирован — показываем срок и причину (ТЗ 3.13).
+  // Только после верного пароля: посторонний не узнает, заблокирован ли чужой номер.
+  if (audience === "site" && user && passwordOk && (user.status === "suspended" || user.status === "banned")) {
+    return { ...(await blockedState(user.id, lang)), email: login };
+  }
   // Пароль верный, но телефон/e-mail так и не подтвердили — регистрацию нужно завершить заново
   if (audience === "site" && user && passwordOk && user.status === "pending_verification") {
     return { step: "credentials", error: "not_verified", email: login };
@@ -211,6 +219,20 @@ async function submitCode(audience: LoginAudience, lang: Locale, formData: FormD
   store.delete(cookie);
   await completeLogin(audience, challenge.userId, role, lang, meta, "password+telegram_otp");
   return { step: "credentials" };
+}
+
+/** Текст для заблокированного аккаунта: действующая блокировка, её срок и причина. */
+async function blockedState(userId: string, lang: Locale): Promise<LoginState> {
+  const now = new Date();
+  const ban = await prisma.userSanction.findFirst({
+    where: { userId, type: { in: ["temporary_ban", "permanent_ban"] }, revokedAt: null, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+    orderBy: { startsAt: "desc" },
+    select: { reason: true, endsAt: true },
+  });
+  if (!ban) return { step: "credentials", error: "blocked_plain" };
+  if (!ban.endsAt) return { step: "credentials", error: "blocked_forever", errorParams: { reason: ban.reason } };
+  const date = new Intl.DateTimeFormat(htmlLang[lang], { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Bishkek" }).format(ban.endsAt);
+  return { step: "credentials", error: "blocked", errorParams: { date, reason: ban.reason } };
 }
 
 /** Успешный вход: сессия, отметка времени, журнал — и в свою панель. */

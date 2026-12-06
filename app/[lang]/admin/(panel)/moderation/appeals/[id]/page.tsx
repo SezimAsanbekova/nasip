@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { DecisionPanel } from "@/components/admin/moderation/decision-panel";
 import { Badge, Card, DefinitionList, fill, PanelSkeleton } from "@/components/admin/ui";
-import { getAppeal } from "@/lib/admin/moderation";
+import { getAppeal, isOwnSanction } from "@/lib/admin/moderation";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { decideAppealAction } from "../../actions";
@@ -12,7 +13,8 @@ import { decideAppealAction } from "../../actions";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function AppealView({ lang, id, dict }: { lang: Locale; id: string; dict: Dictionary["admin"] }) {
-  await requireAdmin(lang, "moderation");
+  const admin = await requireAdmin(lang, "moderation");
+  const base = panelBase(lang, admin.role);
   const appeal = await getAppeal(id);
   if (!appeal) notFound();
 
@@ -21,10 +23,11 @@ async function AppealView({ lang, id, dict }: { lang: Locale; id: string; dict: 
   const tc = dict.users.card;
   const dateTime = new Intl.DateTimeFormat(htmlLang[lang], { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bishkek" });
   const pending = appeal.status === "pending";
+  const ownSanction = isOwnSanction(admin, appeal);
 
   return (
     <div className="space-y-5">
-      <Link href={`/${lang}/admin/moderation?tab=appeal`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {ti.back}</Link>
+      <Link href={`${base}/moderation?tab=appeal`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {ti.back}</Link>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-3xl font-bold text-navy">{appeal.user.profile?.firstName ?? appeal.user.email ?? appeal.user.phone}</h1>
         <Badge tone={pending ? "rose" : appeal.status === "approved" ? "success" : "neutral"}>{ta.title}</Badge>
@@ -42,8 +45,8 @@ async function AppealView({ lang, id, dict }: { lang: Locale; id: string; dict: 
                 items={[
                   { label: tc.block.type, value: tc.sanctionTypes[appeal.sanction.type] },
                   { label: tc.block.reason, value: appeal.sanction.reason },
-                  { label: tc.registered, value: dateTime.format(appeal.sanction.startsAt) },
-                  { label: tc.forever, value: appeal.sanction.endsAt ? fill(tc.until, { date: dateTime.format(appeal.sanction.endsAt) }) : tc.forever },
+                  { label: ta.startsAt, value: dateTime.format(appeal.sanction.startsAt) },
+                  { label: ta.endsAt, value: appeal.sanction.endsAt ? dateTime.format(appeal.sanction.endsAt) : tc.forever },
                 ]}
               />
             </Card>
@@ -61,7 +64,11 @@ async function AppealView({ lang, id, dict }: { lang: Locale; id: string; dict: 
           ) : null}
         </div>
         <aside className="space-y-5">
-          {pending ? (
+          {pending && ownSanction ? (
+            <Card>
+              <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-200">{ta.ownSanction}</p>
+            </Card>
+          ) : pending ? (
             <Card>
               <DecisionPanel
                 action={decideAppealAction.bind(null, lang, id)}
@@ -74,7 +81,7 @@ async function AppealView({ lang, id, dict }: { lang: Locale; id: string; dict: 
             </Card>
           ) : null}
           <Card>
-            <Link href={`/${lang}/admin/users/${appeal.user.id}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{ta.openUser} →</Link>
+            <Link href={`${base}/users/${appeal.user.id}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{ta.openUser} →</Link>
           </Card>
         </aside>
       </div>

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { FormState } from "@/components/admin/forms";
 import { writeAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import { getRequestMeta } from "@/lib/auth/request";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { hasLocale } from "@/lib/i18n/config";
@@ -17,7 +18,7 @@ import { prisma } from "@/lib/prisma";
 export async function completeStaffProfileAction(lang: string, _prev: FormState, fd: FormData): Promise<FormState> {
   const locale = hasLocale(lang) ? lang : "ru";
   const admin = await requireAdmin(locale, "self");
-  if (admin.genderId !== null) redirect(`/${locale}/admin`);
+  if (admin.genderId !== null) redirect(panelBase(locale, admin.role));
 
   const displayName = String(fd.get("displayName") ?? "").trim();
   const genderId = Number(fd.get("genderId"));
@@ -28,7 +29,7 @@ export async function completeStaffProfileAction(lang: string, _prev: FormState,
     await prisma.staffProfile.create({ data: { userId: admin.id, displayName, genderId } });
   } catch (error) {
     // Профиль уже создан (например, параллельной отправкой) — менять его здесь нельзя
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") redirect(`/${locale}/admin`);
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") redirect(panelBase(locale, admin.role));
     throw error;
   }
   await writeAudit({
@@ -40,5 +41,5 @@ export async function completeStaffProfileAction(lang: string, _prev: FormState,
     newValues: { displayName, genderId },
     meta: await getRequestMeta(),
   });
-  redirect(`/${locale}/admin`);
+  redirect(panelBase(locale, admin.role));
 }

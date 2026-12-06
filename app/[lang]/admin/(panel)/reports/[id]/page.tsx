@@ -6,20 +6,21 @@ import { Badge, buttonClass, Card, DefinitionList, Field, fill, inputClass, Noti
 import { AlertIcon } from "@/components/landing/icons";
 import { getReport, type ReportDetail } from "@/lib/admin/reports";
 import { requireAdmin } from "@/lib/auth/admin";
+import { panelBase } from "@/lib/auth/permissions";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { claimReportAction, resolveReportAction } from "../actions";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function PersonCard({ title, person, lang, dict }: { title: string; person: ReportDetail["reported"] | ReportDetail["reporter"]; lang: Locale; dict: Dictionary["admin"] }) {
+function PersonCard({ title, person, base, dict }: { title: string; person: ReportDetail["reported"] | ReportDetail["reporter"]; base: string; dict: Dictionary["admin"] }) {
   return (
     <Card title={title}>
       <p className="font-semibold text-navy">{person.profile?.firstName ?? person.email ?? person.phone}</p>
       <p className="mt-0.5 text-sm text-muted">{person.email ?? person.phone}</p>
       <div className="mt-2 flex items-center justify-between gap-2">
         <Badge tone={USER_STATUS_TONE[person.status]}>{dict.users.status[person.status]}</Badge>
-        <Link href={`/${lang}/admin/users/${person.id}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{dict.reports.detail.openCard} →</Link>
+        <Link href={`${base}/users/${person.id}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{dict.reports.detail.openCard} →</Link>
       </div>
     </Card>
   );
@@ -27,6 +28,7 @@ function PersonCard({ title, person, lang, dict }: { title: string; person: Repo
 
 async function ReportView({ lang, id, dict }: { lang: Locale; id: string; dict: Dictionary["admin"] }) {
   const admin = await requireAdmin(lang, "reports");
+  const base = panelBase(lang, admin.role);
   const report = await getReport(id);
   if (!report) notFound();
 
@@ -41,7 +43,7 @@ async function ReportView({ lang, id, dict }: { lang: Locale; id: string; dict: 
 
   return (
     <div className="space-y-5">
-      <Link href={`/${lang}/admin/reports`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {td.back}</Link>
+      <Link href={`${base}/reports`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {td.back}</Link>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -139,8 +141,8 @@ async function ReportView({ lang, id, dict }: { lang: Locale; id: string; dict: 
             />
           </Card>
 
-          <PersonCard title={td.reported} person={report.reported} lang={lang} dict={dict} />
-          <PersonCard title={td.reporter} person={report.reporter} lang={lang} dict={dict} />
+          <PersonCard title={td.reported} person={report.reported} base={base} dict={dict} />
+          <PersonCard title={td.reporter} person={report.reporter} base={base} dict={dict} />
         </aside>
       </div>
     </div>

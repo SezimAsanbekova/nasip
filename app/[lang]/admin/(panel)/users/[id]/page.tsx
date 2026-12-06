@@ -11,7 +11,7 @@ import { getRecentActions } from "@/lib/admin/staff-activity";
 import { getUserCard } from "@/lib/admin/users";
 import { getActiveInvite } from "@/lib/auth/staff-invite";
 import { requireAdmin } from "@/lib/auth/admin";
-import { can } from "@/lib/auth/permissions";
+import { can, panelBase } from "@/lib/auth/permissions";
 import { describeDevice } from "@/lib/device";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
@@ -47,6 +47,7 @@ function Empty({ children }: { children: ReactNode }) {
 
 async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id: string; searchParams: Promise<Search>; dict: Dictionary["admin"] }) {
   const admin = await requireAdmin(lang, "users");
+  const base = panelBase(lang, admin.role);
   await releaseExpiredBans();
   const user = await getUserCard(id, lang);
   if (!user) notFound();
@@ -106,7 +107,7 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
 
   return (
     <div className="space-y-6">
-      <Link href={`/${lang}/admin/users`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {tc.back}</Link>
+      <Link href={`${base}/users`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">← {tc.back}</Link>
       {created ? <Notice tone="success">{tc.created}</Notice> : null}
 
       {/* Шапка: кто это и в каком он состоянии */}
@@ -181,7 +182,7 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
               {actions ? (
                 <Card
                   title={tc.activity.title}
-                  actions={<Link href={`/${lang}/admin/audit?actor=${user.id}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{tc.activity.all} →</Link>}
+                  actions={<Link href={`${base}/audit?actor=${user.id}`} className="text-sm font-semibold text-rose hover:text-rose-dark">{tc.activity.all} →</Link>}
                 >
                   {actions.length === 0 ? (
                     <Empty>{tc.activity.empty}</Empty>
@@ -229,7 +230,7 @@ async function UserCardView({ lang, id, searchParams, dict }: { lang: Locale; id
                     <ul className="space-y-2 text-sm">
                       {user.reportsAgainst.map((r) => (
                         <li key={r.id} className="flex justify-between gap-3">
-                          <Link href={`/${lang}/admin/reports/${r.id}`} className="text-navy hover:text-rose">{dict.reports.reasons[r.reason]}</Link>
+                          <Link href={`${base}/reports/${r.id}`} className="text-navy hover:text-rose">{dict.reports.reasons[r.reason]}</Link>
                           <span className="text-xs text-muted">{dict.reports.status[r.status]} · {date.format(r.createdAt)}</span>
                         </li>
                       ))}
