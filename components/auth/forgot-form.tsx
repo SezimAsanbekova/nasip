@@ -124,7 +124,12 @@ export function ForgotForm({ action, t, lang, placeholder, passwordLabels }: { a
           {t.submit}
         </button>
       </form>
-      <p className="mt-4 text-center text-xs text-muted">{t.staffNote}</p>
+      <p className="mt-4 text-center text-xs text-muted">
+        {t.staffNote}{" "}
+        <Link href={`/${lang}/login/invite`} className="font-semibold text-rose hover:text-rose-dark">
+          {t.staffLink}
+        </Link>
+      </p>
       <p className="mt-5 text-center text-sm">
         <Link href={`/${lang}/login`} className="font-semibold text-rose hover:text-rose-dark">
           ← {t.toLoginBack}
