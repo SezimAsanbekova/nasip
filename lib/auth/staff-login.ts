@@ -11,6 +11,7 @@ import {
   issueChallenge,
   verifyChallenge,
 } from "@/lib/auth/challenge";
+import { parseIdentifier } from "@/lib/auth/identifier";
 import { verifyPassword } from "@/lib/auth/password";
 import { isLoginLocked, recordLoginFailure } from "@/lib/auth/rate-limit";
 import { getRequestMeta, type RequestMeta } from "@/lib/auth/request";
@@ -22,14 +23,17 @@ import { prisma } from "@/lib/prisma";
 import { getSettingString } from "@/lib/settings";
 import { sendTelegramMessage } from "@/lib/telegram";
 
+export { parseIdentifier };
+
 /**
- * Вход сотрудников. Админка (/admin/login) — пароль + код из Telegram.
- * Общий вход сайта (/login) — модератор по своему паролю, заданному по коду приглашения.
+ * Вход. Админка (/admin/login) — пароль + код из Telegram.
+ * Общий вход сайта (/login) — пользователи и модераторы по паролю
+ * (модератор задаёт его сам по коду приглашения).
  */
 
 export type LoginError =
   | "invalid_input"
-  | "cabinet_soon"
+  | "not_verified"
   | "invalid_credentials"
   | "locked"
   | "telegram_not_configured"
@@ -54,12 +58,9 @@ export type LoginState = {
   email?: string;
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^\+[1-9][0-9]{7,14}$/;
-
 /**
  * Где входят: admin — /admin/login, только администратор (вход не меняется);
- * site — общий вход сайта (/login), здесь входят модераторы (ТЗ 3.2: телефон или e-mail).
+ * site — общий вход сайта (/login): пользователи и модераторы (ТЗ 3.2: телефон или e-mail).
  */
 export type LoginAudience = "admin" | "site";
 
@@ -68,21 +69,11 @@ const AUDIENCE = {
   site: { cookie: STAFF_CHALLENGE_COOKIE, home: "moderator", action: "auth.moderator_login" }, // код не нужен
 } as const;
 
-/** Кого пускает этот вход. */
-const allowedRole = (audience: LoginAudience, role: AuthRole) => (audience === "admin" ? role === "admin" : role === "moderator");
+/** Кого пускает этот вход: администратор — только через админку. */
+const allowedRole = (audience: LoginAudience, role: AuthRole) => (audience === "admin" ? role === "admin" : role !== "admin");
 
-/** E-mail или телефон (+996…, 0…, 996…) → поле поиска пользователя. */
-export function parseIdentifier(raw: string): { email: string } | { phone: string } | null {
-  const value = raw.trim();
-  if (value.includes("@")) {
-    const email = value.toLowerCase();
-    return EMAIL_RE.test(email) && email.length <= 255 ? { email } : null;
-  }
-  let digits = value.replace(/[^\d+]/g, "");
-  if (/^0\d{9}$/.test(digits)) digits = `+996${digits.slice(1)}`;
-  else if (/^996\d{9}$/.test(digits)) digits = `+${digits}`;
-  return PHONE_RE.test(digits) ? { phone: digits } : null;
-}
+/** Куда после входа: панель сотрудника или личный кабинет. */
+const homeFor = (audience: LoginAudience, role: AuthRole) => (audience === "site" && role === "user" ? "cabinet" : AUDIENCE[audience].home);
 
 const challengeCookie = {
   httpOnly: true,
@@ -156,15 +147,17 @@ async function submitCredentials(audience: LoginAudience, lang: Locale, formData
 
   const passwordOk = await verifyPassword(user?.passwordHash ?? null, password);
   const role = user && passwordOk && user.status === "active" ? await resolveAuthRole(user.id) : null;
-  // Обычный пользователь на общем входе: личный кабинет ещё не открыт
-  if (audience === "site" && role === "user") return { step: "credentials", error: "cabinet_soon", email: login };
+  // Пароль верный, но телефон/e-mail так и не подтвердили — регистрацию нужно завершить заново
+  if (audience === "site" && user && passwordOk && user.status === "pending_verification") {
+    return { step: "credentials", error: "not_verified", email: login };
+  }
   // Чужая роль, блокировка или неверный пароль — один и тот же ответ: не раскрываем, что есть в базе
   if (!user || !role || !allowedRole(audience, role)) {
     await recordLoginFailure({ userId: user?.id, ipAddress: meta.ipAddress });
     return { step: "credentials", error: "invalid_credentials", email: login };
   }
 
-  // Модератор на общем входе — только пароль (свой, заданный по коду приглашения)
+  // Общий вход — только пароль (модератор задал свой по коду приглашения)
   if (audience === "site") {
     await completeLogin(audience, user.id, role, lang, meta, "password");
   }
@@ -223,9 +216,12 @@ async function submitCode(audience: LoginAudience, lang: Locale, formData: FormD
 /** Успешный вход: сессия, отметка времени, журнал — и в свою панель. */
 async function completeLogin(audience: LoginAudience, userId: string, role: AuthRole, lang: Locale, meta: RequestMeta, method: string): Promise<never> {
   await issueSession(userId, role, meta);
-  await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
-  await writeAudit({ actorUserId: userId, actorRole: role, action: AUDIENCE[audience].action, entityType: "user", entityId: userId, newValues: { method }, meta });
-  redirect(`/${lang}/${AUDIENCE[audience].home}`);
+  const user = await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() }, select: { preferredLanguageCode: true } });
+  const action = role === "user" ? "auth.login" : AUDIENCE[audience].action;
+  await writeAudit({ actorUserId: userId, actorRole: role, action, entityType: "user", entityId: userId, newValues: { method }, meta });
+  // Пользователь попадает в кабинет на языке, выбранном в настройках
+  const target = role === "user" && hasLocale(user.preferredLanguageCode) ? user.preferredLanguageCode : lang;
+  redirect(`/${target}/${homeFor(audience, role)}`);
 }
 
 async function resendCode(audience: LoginAudience, lang: Locale, email?: string): Promise<LoginState> {
@@ -256,7 +252,7 @@ export async function runLogin(audience: LoginAudience, lang: string, prev: Logi
   }
 }
 
-/** Выход: сессия отзывается, сотрудник возвращается на свою страницу входа. */
+/** Выход: сессия отзывается; сотрудник — на свою страницу входа, пользователь — на главную. */
 export async function runLogout(lang: string) {
   const meta = await getRequestMeta();
   const auth = await endCurrentSession("logout");
@@ -264,5 +260,5 @@ export async function runLogout(lang: string) {
     await writeAudit({ actorUserId: auth.userId, actorRole: auth.role, action: "auth.logout", entityType: "user", entityId: auth.userId, meta });
   }
   const locale = hasLocale(lang) ? lang : "ru";
-  redirect(auth?.role === "moderator" ? `/${locale}/login` : `/${locale}/admin/login`);
+  redirect(auth?.role === "moderator" ? `/${locale}/login` : auth?.role === "user" ? `/${locale}` : `/${locale}/admin/login`);
 }

@@ -70,13 +70,15 @@ type Route = { redirect: string } | { rewrite: string } | null;
  * - администратор — только /admin (вход /admin/login для него закрыт);
  * - модератор — только /moderator: это те же страницы панели (rewrite на /admin),
  *   но адрес свой; вход — общий /login сайта;
- * - пользователь — никуда в /admin и /moderator;
- * - гость — /admin только на страницу входа, /moderator — на общий вход.
+ * - пользователь — никуда в /admin и /moderator; вход и регистрация ведут в кабинет;
+ * - гость — /admin только на страницу входа, /moderator и /cabinet — на общий вход.
  */
 function routeFor(claims: AccessClaims | null, locale: Locale, rest: string): Route {
   const admin = inArea(rest, "/admin");
   const adminLogin = inArea(rest, "/admin/login");
   const moderator = inArea(rest, "/moderator");
+  const cabinet = inArea(rest, "/cabinet");
+  const authPage = inArea(rest, "/login") || inArea(rest, "/register");
   const tail = (area: string) => rest.slice(area.length);
 
   if (claims?.role === "admin") {
@@ -88,8 +90,11 @@ function routeFor(claims: AccessClaims | null, locale: Locale, rest: string): Ro
     if (admin && !adminLogin) return { redirect: `/${locale}/moderator${tail("/admin")}` };
     return { redirect: `/${locale}/moderator` };
   }
-  if (claims?.role === "user") return admin || moderator ? { redirect: `/${locale}` } : null;
-  if (moderator) return { redirect: `/${locale}/login` };
+  if (claims?.role === "user") {
+    if (admin || moderator) return { redirect: `/${locale}` };
+    return authPage ? { redirect: `/${locale}/cabinet` } : null;
+  }
+  if (moderator || cabinet) return { redirect: `/${locale}/login` };
   return admin && !adminLogin ? { redirect: `/${locale}/admin/login` } : null;
 }
 

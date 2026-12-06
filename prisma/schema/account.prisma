@@ -289,6 +289,8 @@ enum AuthChallengePurpose {
   password_reset
   /// Приглашение сотрудника: по коду он сам задаёт пароль, имя и пол
   staff_invite
+  /// Подтверждение телефона или e-mail при регистрации пользователя
+  registration
 }
 
 enum AuthChallengeChannel {
@@ -297,7 +299,7 @@ enum AuthChallengeChannel {
   email
 }
 
-/// Одноразовые коды подтверждения (2FA админа, восстановление пароля).
+/// Одноразовые коды подтверждения (2FA админа, регистрация, восстановление пароля).
 /// Храним только HMAC кода; код живёт минуты и сгорает после N неверных попыток.
 model AuthChallenge {
   id            String               @id @default(uuid(7)) @db.Uuid

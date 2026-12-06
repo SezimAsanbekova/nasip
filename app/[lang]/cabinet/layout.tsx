@@ -1,0 +1,67 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { AdminLangSwitch } from "@/components/admin/lang-switch";
+import { CabinetNav } from "@/components/cabinet/nav";
+import { LogoMark } from "@/components/landing/header";
+import { LogoutIcon } from "@/components/landing/icons";
+import { requireUser } from "@/lib/auth/user";
+import { hasLocale, type Locale } from "@/lib/i18n/config";
+import { getDictionary } from "@/lib/i18n/dictionaries";
+import { logoutAction } from "./actions";
+
+export async function generateMetadata({ params }: LayoutProps<"/[lang]/cabinet">): Promise<Metadata> {
+  const { lang } = await params;
+  if (!hasLocale(lang)) return {};
+  const dict = await getDictionary(lang);
+  return { title: dict.cabinet.meta.title, robots: { index: false, follow: false } };
+}
+
+/** Имя читает сессию — стримится отдельно, не задерживая оболочку. */
+async function AccountName({ lang }: { lang: Locale }) {
+  const user = await requireUser(lang);
+  return <span className="hidden max-w-48 truncate text-sm font-semibold text-navy/80 sm:block">{user.firstName ?? user.phone}</span>;
+}
+
+export default async function CabinetLayout({ children, params }: LayoutProps<"/[lang]/cabinet">) {
+  const { lang } = await params;
+  if (!hasLocale(lang)) notFound();
+  const dict = await getDictionary(lang);
+  const t = dict.cabinet;
+
+  return (
+    <div className="min-h-screen bg-cream">
+      <header className="sticky top-0 z-40 border-b border-line bg-cream/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-8">
+          <Link href={`/${lang}/cabinet`} className="flex items-center gap-2.5">
+            <LogoMark className="h-9 w-9 rounded-xl shadow-md shadow-rose/25" />
+            <span className="font-display text-[1.5rem] leading-none font-bold tracking-[-0.02em] text-navy-2">Nasip</span>
+          </Link>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Suspense fallback={null}>
+              <AccountName lang={lang} />
+            </Suspense>
+            <AdminLangSwitch lang={lang} path="/cabinet" label={dict.nav.langLabel} />
+            <form action={logoutAction.bind(null, lang)}>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-sm font-semibold text-navy transition-colors hover:border-rose/40 hover:text-rose"
+              >
+                <LogoutIcon className="h-4 w-4" strokeWidth={2} />
+                <span className="hidden sm:inline">{t.logout}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-6xl gap-8 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[14rem_1fr] lg:py-8">
+        <aside className="mb-6 lg:sticky lg:top-24 lg:mb-0 lg:self-start">
+          <CabinetNav lang={lang} t={t.nav} />
+        </aside>
+        <main className="min-w-0">{children}</main>
+      </div>
+    </div>
+  );
+}

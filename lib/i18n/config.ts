@@ -27,3 +27,9 @@ export const hasLocale = (value: string): value is Locale =>
   (locales as readonly string[]).includes(value);
 
 export const LOCALE_COOKIE = "NEXT_LOCALE";
+
+/** Название языка на нём самом — так его узнают в любом интерфейсе. */
+export const languageNames: Record<Locale, string> = {
+  ru: "Русский",
+  kg: "Кыргызча",
+};

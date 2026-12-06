@@ -1,7 +1,7 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import type { Prisma, SanctionType } from "@/lib/generated/prisma/client";
+import { hashIdentifier } from "@/lib/auth/banned";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -13,8 +13,6 @@ import { prisma } from "@/lib/prisma";
 type Tx = Prisma.TransactionClient;
 export const BAN_TYPES = ["temporary_ban", "permanent_ban"] as const satisfies readonly SanctionType[];
 export type BanType = (typeof BAN_TYPES)[number];
-
-const hashIdentifier = (value: string) => createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
 
 export type BanInput = {
   userId: string;

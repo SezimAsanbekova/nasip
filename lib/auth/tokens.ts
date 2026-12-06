@@ -14,6 +14,10 @@ export const ACCESS_COOKIE = "nasip_at";
 export const REFRESH_COOKIE = "nasip_rt";
 export const ADMIN_CHALLENGE_COOKIE = "nasip_admin_2fa";
 export const STAFF_CHALLENGE_COOKIE = "nasip_2fa";
+/** Регистрация: аккаунт создан, ждём код из SMS / письма. */
+export const REGISTRATION_COOKIE = "nasip_reg";
+/** Восстановление пароля: код отправлен (или притворяемся, что отправлен). */
+export const PASSWORD_RESET_COOKIE = "nasip_reset";
 /** Страница открыта из панели модератора (/moderator → rewrite на /admin). Ставит только proxy. */
 export const PANEL_HEADER = "x-nasip-panel";
 

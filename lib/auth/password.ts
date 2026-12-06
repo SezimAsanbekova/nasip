@@ -25,3 +25,7 @@ export async function verifyPassword(passwordHash: string | null, password: stri
     return false;
   }
 }
+
+/** ТЗ 3.2: минимум 8 символов, буквы и цифры. */
+export const isValidPassword = (password: string) =>
+  password.length >= 8 && password.length <= 256 && /\p{L}/u.test(password) && /\d/.test(password);

@@ -1,36 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
-import { AlertIcon, ArrowRightIcon, CheckIcon, EyeIcon, EyeOffIcon, LockIcon } from "@/components/landing/icons";
+import { useActionState, type ReactNode } from "react";
+import { ArrowRightIcon, LockIcon } from "@/components/landing/icons";
+import { authButtonClass as buttonClass, authInputClass as inputClass, codeInputClass, fillText as format, FormAlert, FormNotice, PasswordInput, Spinner, useSecondsUntil } from "./form-kit";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
 import type { LoginState } from "@/lib/auth/staff-login";
 
 type Texts = Dictionary["admin"]["login"];
-
-const inputClass =
-  "w-full rounded-2xl border border-line bg-white px-4 py-3.5 text-navy outline-none transition placeholder:text-muted/50 focus:border-rose focus:ring-4 focus:ring-rose/15 aria-invalid:border-rose-dark";
-
-const buttonClass =
-  "group inline-flex w-full items-center justify-center gap-2 rounded-full bg-rose-btn px-6 py-3.5 font-bold text-white shadow-lg shadow-rose-btn/25 transition-[background-color,box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:bg-rose-btn-hover hover:shadow-xl hover:shadow-rose-btn/35 disabled:pointer-events-none disabled:opacity-60";
-
-const format = (text: string, params?: Record<string, number>) =>
-  params ? text.replace(/\{(\w+)\}/g, (_, key: string) => String(params[key] ?? "")) : text;
-
-function useSecondsUntil(timestamp?: number) {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    if (!timestamp) return;
-    const tick = () => setSeconds(Math.max(0, Math.ceil((timestamp - Date.now()) / 1000)));
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [timestamp]);
-  return timestamp ? seconds : 0;
-}
-
-function Spinner() {
-  return <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />;
-}
 
 type LoginAction = (prev: LoginState, formData: FormData) => Promise<LoginState>;
 /** email — вход в админку; login — общий вход (телефон или e-mail) */
@@ -38,21 +14,26 @@ type IdentifierMode = "email" | "login";
 
 const initialState: LoginState = { step: "credentials" };
 
-/** Форма входа сотрудника: пароль → код из Telegram. Общая для админки и общего входа сайта. */
-export function LoginForm({ action, t, identifier = "email" }: { action: LoginAction; t: Texts; identifier?: IdentifierMode }) {
+/** Форма входа: пароль (→ код из Telegram для админки). Общая для админки и общего входа сайта. */
+export function LoginForm({
+  action,
+  t,
+  identifier = "email",
+  passwordExtra,
+}: {
+  action: LoginAction;
+  t: Texts;
+  identifier?: IdentifierMode;
+  /** Ссылка рядом с полем пароля (например, «Забыли пароль?») */
+  passwordExtra?: ReactNode;
+}) {
   const [state, formAction, pending] = useActionState(action, initialState);
-  const [showPassword, setShowPassword] = useState(false);
   const resendIn = useSecondsUntil(state.resendAt);
 
   const error = state.error ? format(t.errors[state.error], state.errorParams) : null;
   const errorId = "admin-login-error";
 
-  const alert = error ? (
-    <p id={errorId} role="alert" className="flex items-start gap-2.5 rounded-2xl bg-rose-soft px-4 py-3 text-sm font-medium text-rose-dark">
-      <AlertIcon className="mt-px h-5 w-5 shrink-0" strokeWidth={2} />
-      {error}
-    </p>
-  ) : null;
+  const alert = error ? <FormAlert id={errorId}>{error}</FormAlert> : null;
 
   if (state.step === "code") {
     return (
@@ -78,16 +59,13 @@ export function LoginForm({ action, t, identifier = "email" }: { action: LoginAc
               placeholder="••••••"
               aria-invalid={state.error === "invalid_code" || state.error === "code_format" || undefined}
               aria-describedby={error ? errorId : undefined}
-              className={`${inputClass} text-center font-display text-2xl font-bold tracking-[0.6em] placeholder:tracking-[0.6em]`}
+              className={codeInputClass}
             />
           </div>
 
           {alert}
           {state.notice === "resent" && !error ? (
-            <p role="status" className="flex items-center gap-2.5 rounded-2xl bg-blush px-4 py-3 text-sm font-medium text-navy">
-              <CheckIcon className="h-5 w-5 shrink-0 text-rose" strokeWidth={2.4} />
-              {t.resent}
-            </p>
+            <FormNotice>{t.resent}</FormNotice>
           ) : null}
 
           <button type="submit" disabled={pending} className={buttonClass}>
@@ -146,31 +124,20 @@ export function LoginForm({ action, t, identifier = "email" }: { action: LoginAc
         </div>
 
         <div>
-          <label htmlFor="admin-password" className="mb-2 block text-sm font-semibold text-navy">
-            {t.password}
-          </label>
-          <div className="relative">
-            <input
-              id="admin-password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              required
-              maxLength={256}
-              aria-invalid={state.error === "invalid_credentials" || undefined}
-              aria-describedby={error ? errorId : undefined}
-              className={`${inputClass} pr-12`}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? t.hidePassword : t.showPassword}
-              aria-pressed={showPassword}
-              className="absolute inset-y-0 right-1.5 my-auto flex h-10 w-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-blush hover:text-rose"
-            >
-              {showPassword ? <EyeOffIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
-            </button>
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <label htmlFor="admin-password" className="text-sm font-semibold text-navy">
+              {t.password}
+            </label>
+            {passwordExtra}
           </div>
+          <PasswordInput
+            id="admin-password"
+            name="password"
+            autoComplete="current-password"
+            labels={{ show: t.showPassword, hide: t.hidePassword }}
+            invalid={state.error === "invalid_credentials"}
+            describedBy={error ? errorId : undefined}
+          />
         </div>
 
         {alert}

@@ -2,7 +2,7 @@
 
 import { runLogin, type LoginState } from "@/lib/auth/staff-login";
 
-/** Общий вход сайта: здесь входят модераторы (пароль + код из Telegram). */
+/** Общий вход сайта: пользователи и модераторы (по паролю). */
 export async function siteLoginAction(lang: string, prev: LoginState, formData: FormData): Promise<LoginState> {
   return runLogin("site", lang, prev, formData);
 }

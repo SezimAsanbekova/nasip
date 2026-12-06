@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import type { AuthChallengePurpose } from "@/lib/generated/prisma/client";
+import type { AuthChallengeChannel, AuthChallengePurpose } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { RequestMeta } from "./request";
 
@@ -31,18 +31,23 @@ type IssueOptions = {
   ttlSeconds?: number;
   /** Длина кода (по умолчанию 6 цифр) */
   digits?: number;
+  /** Куда уходит код (по умолчанию telegram — вход админа) */
+  channel?: AuthChallengeChannel;
+  /** Лимит кодов за окно (по умолчанию 5 за 15 минут; восстановление пароля — 3 в час) */
+  maxPerWindow?: number;
+  windowMinutes?: number;
 };
 
 /** Новый код. Предыдущие активные коды того же назначения сгорают. */
 export async function issueChallenge(userId: string, purpose: AuthChallengePurpose, meta: RequestMeta, options: IssueOptions = {}): Promise<ChallengeIssue> {
-  const windowStart = new Date(Date.now() - CHALLENGE_WINDOW_MINUTES * 60_000);
+  const windowStart = new Date(Date.now() - (options.windowMinutes ?? CHALLENGE_WINDOW_MINUTES) * 60_000);
   const recent = await prisma.authChallenge.findMany({
     where: { userId, purpose, createdAt: { gte: windowStart } },
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
   });
 
-  if (recent.length >= CHALLENGE_MAX_PER_WINDOW) return { ok: false, reason: "too_many" };
+  if (recent.length >= (options.maxPerWindow ?? CHALLENGE_MAX_PER_WINDOW)) return { ok: false, reason: "too_many" };
   if (recent[0]) {
     const elapsed = (Date.now() - recent[0].createdAt.getTime()) / 1000;
     if (elapsed < CHALLENGE_RESEND_COOLDOWN_SECONDS) {
@@ -60,7 +65,7 @@ export async function issueChallenge(userId: string, purpose: AuthChallengePurpo
       data: {
         userId,
         purpose,
-        channel: "telegram",
+        channel: options.channel ?? "telegram",
         codeHash: "pending",
         expiresAt: new Date(Date.now() + (options.ttlSeconds ?? CHALLENGE_TTL_SECONDS) * 1000),
         ipAddress: meta.ipAddress,
