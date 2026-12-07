@@ -22,7 +22,7 @@ export default async function AdminLoginPage({ params }: PageProps<"/[lang]/admi
   const t = dict.admin.login;
 
   return (
-    <main className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_45%,#fbe6ee_100%)]">
+    <main className="palette-fixed relative isolate flex min-h-screen flex-col overflow-hidden bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_45%,#fbe6ee_100%)]">
       <div className="pointer-events-none absolute -top-32 -left-24 -z-10 h-96 w-96 rounded-full bg-white/70 blur-3xl" />
       <div className="pointer-events-none absolute -right-24 -bottom-24 -z-10 h-96 w-96 rounded-full bg-rose-soft blur-3xl" />
 

@@ -5,7 +5,7 @@
  * Светло-розовый фон · нежно-розовый акцент · тёмно-синие заголовки
  */
 /* Оформление главной для мужчин: data-palette="male" на <html> (выбор в окне при первом заходе) */
-@custom-variant male (&:where([data-palette="male"] .landing, [data-palette="male"] .landing *));
+@custom-variant male (&:where([data-palette="male"] *));
 
 @theme {
   /* Фон карточек: белый, в тёмной теме — тёмный (text-white при этом остаётся белым) */
@@ -475,14 +475,12 @@ details[open]::details-content {
   }
 }
 
-/* ---------- Главная: розовая (по умолчанию, для женщин) или нежно-голубая (для мужчин) ---------- */
-.landing {
+/* ---------- Оформление сайта: розовое (по умолчанию, для женщин) или нежно-голубое (для мужчин) ----------
+   Выбор — в окне на главной, у вошедшего пользователя — по полу из анкеты. Админка всегда розовая (.palette-fixed). */
+:root {
   --shadow-tint: 236 106 156;
-  background-color: var(--color-cream);
-  color: var(--color-navy);
-  transition: background-color 0.5s ease;
 }
-[data-palette="male"] .landing {
+[data-palette="male"] {
   --shadow-tint: 88 167 211;
   --color-rose: #58a7d3;
   --color-rose-dark: #3d8fbd;
@@ -493,4 +491,21 @@ details[open]::details-content {
   --color-blush: #f1f8fc;
   --color-cream: #f9fcfe;
   --color-line: #cfe5f2;
+}
+[data-palette="male"] .palette-fixed {
+  --shadow-tint: 236 106 156;
+  --color-rose: #ec6a9c;
+  --color-rose-dark: #d9558b;
+  --color-rose-light: #f7a8c8;
+  --color-rose-soft: #fde4ee;
+  --color-rose-btn: #ec6a9c;
+  --color-rose-btn-hover: #e0558b;
+  --color-blush: #fff3f7;
+  --color-cream: #fffafc;
+  --color-line: #f6d5e3;
+}
+.landing {
+  background-color: var(--color-cream);
+  color: var(--color-navy);
+  transition: background-color 0.5s ease;
 }

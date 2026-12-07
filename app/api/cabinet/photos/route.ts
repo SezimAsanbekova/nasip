@@ -1,4 +1,4 @@
-import { getUserIdentity } from "@/lib/auth/user";
+import { getActiveUser } from "@/lib/auth/user";
 import { MAX_PHOTO_BYTES, uploadPhoto } from "@/lib/profile/photos";
 
 /**
@@ -6,7 +6,8 @@ import { MAX_PHOTO_BYTES, uploadPhoto } from "@/lib/profile/photos";
  * у серверных действий лимит тела запроса 1 МБ, а фото — до 10 МБ.
  */
 export async function POST(request: Request) {
-  const user = await getUserIdentity();
+  // Заблокированный пользователь фото не загружает
+  const user = await getActiveUser();
   if (!user) return Response.json({ ok: false, error: "failed" }, { status: 401 });
 
   // Слишком большой запрос отклоняем, не читая его целиком

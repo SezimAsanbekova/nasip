@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { Locale } from "@/lib/i18n/config";
 import { prisma } from "@/lib/prisma";
+import { releaseIfExpired } from "@/lib/admin/sanctions";
 import { getAuth } from "./session";
 
 /** Data Access Layer личного кабинета: вошедший пользователь (не сотрудник). */
@@ -16,6 +17,8 @@ export type UserIdentity = {
   preferredLanguageCode: string;
   firstName: string | null;
   genderId: number | null;
+  /** Аккаунт заблокирован: кабинет показывает только статус блокировки и апелляцию */
+  blocked: boolean;
 };
 
 /** Токен + живая сессия + активный аккаунт. null — если что-то не так. */
@@ -40,9 +43,12 @@ export const getUserIdentity = cache(async (): Promise<UserIdentity | null> => {
       },
     },
   });
-  if (!session || session.userId !== auth.userId || session.revokedAt || session.expiresAt <= new Date() || session.user.status !== "active") {
-    return null;
-  }
+  if (!session || session.userId !== auth.userId || session.revokedAt || session.expiresAt <= new Date()) return null;
+  let status = session.user.status;
+  // Срок блокировки вышел — снимаем сразу
+  if (status === "suspended" && (await releaseIfExpired(auth.userId))) status = "active";
+  const blocked = status === "suspended" || status === "banned";
+  if (status !== "active" && !blocked) return null;
 
   return {
     id: auth.userId,
@@ -52,6 +58,7 @@ export const getUserIdentity = cache(async (): Promise<UserIdentity | null> => {
     preferredLanguageCode: session.user.preferredLanguageCode,
     firstName: session.user.profile?.firstName ?? null,
     genderId: session.user.profile?.genderId ?? null,
+    blocked,
   };
 });
 
@@ -64,3 +71,9 @@ export const requireUser = cache(async (lang: Locale): Promise<UserIdentity> => 
   if (!user) redirect(`/api/auth/signout?next=${encodeURIComponent(`/${lang}/login`)}`);
   return user;
 });
+
+/** Для действий, которые во время блокировки запрещены (анкета, фото, знакомства). */
+export async function getActiveUser(): Promise<UserIdentity | null> {
+  const user = await getUserIdentity();
+  return user && !user.blocked ? user : null;
+}

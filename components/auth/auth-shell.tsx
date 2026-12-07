@@ -21,7 +21,7 @@ export function AuthShell({
   children: ReactNode;
 }) {
   return (
-    <main className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_45%,#fbe6ee_100%)]">
+    <main className="relative isolate flex min-h-screen flex-col overflow-hidden bg-[linear-gradient(115deg,#fde7f0_0%,#fef2f6_45%,#fbe6ee_100%)] male:bg-[linear-gradient(115deg,#dff0fa_0%,#eef8fc_45%,#e2f3f4_100%)]">
       <div className="pointer-events-none absolute -top-32 -left-24 -z-10 h-96 w-96 rounded-full bg-white/70 blur-3xl" />
       <div className="pointer-events-none absolute -right-24 -bottom-24 -z-10 h-96 w-96 rounded-full bg-rose-soft blur-3xl" />
 
@@ -35,7 +35,7 @@ export function AuthShell({
 
       <div className="flex flex-1 items-center justify-center px-4 pb-16 sm:px-6">
         <div
-          className={`w-full ${wide ? "max-w-xl" : "max-w-md"} animate-fade-up rounded-[2rem] bg-white/95 p-7 shadow-[0_30px_70px_-30px_rgba(236,106,156,0.45)] backdrop-blur-md sm:p-9`}
+          className={`w-full ${wide ? "max-w-xl" : "max-w-md"} animate-fade-up rounded-[2rem] bg-white/95 p-7 shadow-[0_30px_70px_-30px_rgb(var(--shadow-tint)/0.45)] backdrop-blur-md sm:p-9`}
         >
           {children}
         </div>

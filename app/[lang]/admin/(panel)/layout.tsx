@@ -55,7 +55,8 @@ export default async function AdminPanelLayout({ children, params }: LayoutProps
   const t = dict.admin.panel;
 
   return (
-    <div className="min-h-screen bg-cream">
+    // Панель сотрудников всегда в фирменных розовых цветах, независимо от выбора на сайте
+    <div className="palette-fixed min-h-screen bg-cream">
       <header className="sticky top-0 z-40 border-b border-line bg-cream/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">

@@ -80,11 +80,12 @@ export async function refreshAccessToken(refreshToken: string | undefined) {
     where: { refreshTokenHash: hashToken(refreshToken) },
     select: { id: true, userId: true, revokedAt: true, expiresAt: true, user: { select: { status: true } } },
   });
-  if (!session || session.revokedAt || session.expiresAt <= new Date() || session.user.status !== "active") {
-    return null;
-  }
+  if (!session || session.revokedAt || session.expiresAt <= new Date()) return null;
 
   const role = await resolveAuthRole(session.userId);
+  // Заблокированный пользователь остаётся в кабинете (ТЗ 3.11); сотрудник — только с активным аккаунтом
+  const blocked = session.user.status === "suspended" || session.user.status === "banned";
+  if (session.user.status !== "active" && !(blocked && role === "user")) return null;
   const now = new Date();
   // Продление токена (раз в 15 минут, пока человек на сайте) — это и есть «был(а) в сети»
   await prisma.$transaction([

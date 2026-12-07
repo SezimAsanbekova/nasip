@@ -17,6 +17,8 @@ model ProfileLike {
   /// После отказа — нельзя повторно отправить симпатию до этой даты
   cooldownUntil  DateTime?  @map("cooldown_until") @db.Timestamptz(6)
   attemptsCount  Int        @default(1) @map("attempts_count") @db.SmallInt
+  /// Короткий сопроводительный текст к симпатии (ТЗ 3.9, до 300 символов)
+  message        String?    @db.VarChar(300)
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 

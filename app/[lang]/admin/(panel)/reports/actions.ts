@@ -87,6 +87,16 @@ export async function resolveReportAction(lang: string, id: string, _prev: FormS
       });
     }
 
+    // Анкету скрыли автоматически по жалобам (ТЗ 3.13), а нарушения нет и открытых жалоб не осталось — вернуть в поиск
+    if (decision === "dismiss" || decision === "warning") {
+      const stillOpen = await tx.userReport.count({ where: { reportedUserId: report.reportedUserId, status: { in: ["open", "in_review"] } } });
+      if (!stillOpen) {
+        await tx.profile.updateMany({
+          where: { userId: report.reportedUserId, isSearchable: false, moderationStatus: { in: ["approved", "pending", "changes_requested"] }, user: { status: "active" } },
+          data: { isSearchable: true },
+        });
+      }
+    }
     await tx.moderationQueue.updateMany({ where: { entityType: "report", entityId: id, status: { not: "completed" } }, data: { status: "completed", completedAt: now } });
     await tx.notification.create({
       data: {

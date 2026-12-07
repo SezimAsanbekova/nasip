@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
+import { PanelSkeleton } from "@/components/admin/ui";
+import { BlockedView } from "@/components/cabinet/blocked-view";
+import { getBlockState } from "@/lib/cabinet";
 import { AdminLangSwitch } from "@/components/admin/lang-switch";
 import { CabinetNav } from "@/components/cabinet/nav";
 import { LogoMark } from "@/components/landing/header";
+import { PaletteSync } from "@/components/landing/palette-choice";
 import { LogoutIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
-import { hasLocale, type Locale } from "@/lib/i18n/config";
-import { getDictionary } from "@/lib/i18n/dictionaries";
+import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
+import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { logoutAction } from "./actions";
 
 export async function generateMetadata({ params }: LayoutProps<"/[lang]/cabinet">): Promise<Metadata> {
@@ -21,7 +25,28 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]/cabinet"
 /** Имя читает сессию — стримится отдельно, не задерживая оболочку. */
 async function AccountName({ lang }: { lang: Locale }) {
   const user = await requireUser(lang);
-  return <span className="hidden max-w-48 truncate text-sm font-semibold text-navy/80 sm:block">{user.firstName ?? user.email ?? user.phone}</span>;
+  return (
+    <>
+      {/* Цвет кабинета — по полу из анкеты */}
+      <PaletteSync genderId={user.genderId} />
+      <span className="hidden max-w-48 truncate text-sm font-semibold text-navy/80 sm:block">{user.firstName ?? user.email ?? user.phone}</span>
+    </>
+  );
+}
+
+/**
+ * Заблокированный пользователь (ТЗ 3.11) остаётся в аккаунте, но вместо разделов кабинета
+ * видит только статус блокировки и апелляцию.
+ */
+async function BlockGate({ lang, t, children }: { lang: Locale; t: Dictionary["cabinet"]; children: ReactNode }) {
+  const user = await requireUser(lang);
+  if (!user.blocked) return children;
+  const { ban, appeal } = await getBlockState(user.id);
+  return (
+    <main className="px-4 py-8 sm:px-8 lg:py-12">
+      <BlockedView t={t.blocked} locale={htmlLang[lang]} ban={ban} appeal={appeal} />
+    </main>
+  );
 }
 
 export default async function CabinetLayout({ children, params }: LayoutProps<"/[lang]/cabinet">) {
@@ -56,12 +81,16 @@ export default async function CabinetLayout({ children, params }: LayoutProps<"/
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl gap-8 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[14rem_1fr] lg:py-8">
-        <aside className="mb-6 lg:sticky lg:top-24 lg:mb-0 lg:self-start">
-          <CabinetNav lang={lang} t={t.nav} />
-        </aside>
-        <main className="min-w-0">{children}</main>
-      </div>
+      <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-8 sm:px-8"><PanelSkeleton /></div>}>
+        <BlockGate lang={lang} t={t}>
+          <div className="mx-auto max-w-6xl gap-8 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[14rem_1fr] lg:py-8">
+            <aside className="mb-6 lg:sticky lg:top-24 lg:mb-0 lg:self-start">
+              <CabinetNav lang={lang} t={t.nav} />
+            </aside>
+            <main className="min-w-0">{children}</main>
+          </div>
+        </BlockGate>
+      </Suspense>
     </div>
   );
 }

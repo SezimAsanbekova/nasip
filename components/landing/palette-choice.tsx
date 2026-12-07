@@ -22,7 +22,7 @@ function subscribe(onChange: () => void) {
 }
 const current = () => (document.documentElement.dataset.palette as Palette | undefined) ?? null;
 
-function choose(palette: Palette) {
+export function choose(palette: Palette) {
   document.documentElement.dataset.palette = palette;
   try {
     localStorage.setItem(KEY, palette);
@@ -139,4 +139,16 @@ export function PaletteButton({ label }: { label: string }) {
       {palette === "male" ? <MaleIcon /> : <FemaleIcon />}
     </button>
   );
+}
+
+/**
+ * Вошедший пользователь: цвет — по полу из анкеты (он мог зайти с другого устройства
+ * или выбрать на главной не то). Ничего не рисует.
+ */
+export function PaletteSync({ genderId }: { genderId: number | null }) {
+  useEffect(() => {
+    if (genderId === 1) choose("male");
+    else if (genderId === 2) choose("female");
+  }, [genderId]);
+  return null;
 }

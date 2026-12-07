@@ -2,21 +2,31 @@
 
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
-import { DocumentIcon, GearIcon, HomeIcon } from "@/components/landing/icons";
+import { GearIcon, HeartIcon } from "@/components/landing/icons";
+
+function UserIcon({ className = "", strokeWidth = 2 }: { className?: string; strokeWidth?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" />
+    </svg>
+  );
+}
 
 const ITEMS = [
-  { segment: null, path: "", key: "home", Icon: HomeIcon },
-  { segment: "profile", path: "/profile", key: "profile", Icon: DocumentIcon },
+  { segment: null, path: "", key: "home", Icon: UserIcon },
+  { segment: "candidates", path: "/candidates", key: "candidates", Icon: HeartIcon },
   { segment: "settings", path: "/settings", key: "settings", Icon: GearIcon },
 ] as const;
 
 /** Разделы кабинета (ТЗ 3.7). Новые разделы появляются здесь по мере готовности. */
-export function CabinetNav({ lang, t }: { lang: string; t: { label: string; home: string; profile: string; settings: string } }) {
+export function CabinetNav({ lang, t }: { lang: string; t: { label: string; home: string; candidates: string; settings: string } }) {
   const segment = useSelectedLayoutSegment();
   return (
     <nav aria-label={t.label} className="flex gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 lg:flex-col lg:rounded-3xl lg:p-2">
       {ITEMS.map(({ segment: s, path, key, Icon }) => {
-        const active = segment === s;
+        // Анкета (/cabinet/profile) — часть раздела «Профиль»
+        const active = segment === s || (s === null && segment === "profile");
         return (
           <Link
             key={key}

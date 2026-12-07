@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, type ReactNode } from "react";
 import { ArrowRightIcon } from "@/components/landing/icons";
+import { choose } from "@/components/landing/palette-choice";
 import { Select } from "@/components/ui/select";
 import type { RegisterError, RegisterState } from "@/lib/auth/registration";
 import type { Locale } from "@/lib/i18n/config";
@@ -161,7 +162,7 @@ export function RegisterForm({
             <div className="grid grid-cols-2 gap-2">
               {([1, 2] as const).map((g) => (
                 <label key={g} className={choiceClass}>
-                  <input type="radio" name="genderId" value={g} required defaultChecked={v.genderId === String(g)} className="accent-rose" />
+                  <input type="radio" name="genderId" value={g} required defaultChecked={v.genderId === String(g)} onChange={() => choose(g === 1 ? "male" : "female")} className="accent-rose" />
                   {g === 1 ? t.male : t.female}
                 </label>
               ))}

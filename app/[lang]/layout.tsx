@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { hasLocale, htmlLang, locales, ogLocale } from "@/lib/i18n/config";
 import "../globals.css";
+import { PALETTE_SCRIPT } from "@/components/landing/palette-choice";
 
 // cyrillic-ext обязателен: в нём кыргызские ң, ө, ү
 const manrope = Manrope({
@@ -61,7 +62,11 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
 
   return (
     <html lang={htmlLang[lang]} className={`${manrope.variable} ${inter.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body className="min-h-screen">{children}</body>
+      <body className="min-h-screen">
+        {/* Цвет оформления (голубой / розовый) — до отрисовки страницы, без вспышки другого цвета */}
+        <script dangerouslySetInnerHTML={{ __html: PALETTE_SCRIPT }} />
+        {children}
+      </body>
     </html>
   );
 }

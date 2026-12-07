@@ -6,6 +6,7 @@ import { makePrimaryAction, removePhotoAction, saveDraftAction, submitProfileAct
 import { authButtonClass, authInputClass, fillText, FormAlert, Spinner } from "@/components/auth/form-kit";
 import { AlertIcon, ArrowRightIcon, CheckIcon, PlusIcon } from "@/components/landing/icons";
 import { Select } from "@/components/ui/select";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CameraCapture } from "./camera-capture";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
 import { firstStepWithError, LIMITS, nameVariants, OPTIONS, splitKnownOptions, STEPS, hasContacts, type FieldErrors, type ProfileData, type StepKey } from "@/lib/profile/fields";
@@ -31,6 +32,8 @@ export type WizardProps = {
   regions: Option[];
   nationalities: Option[];
   slaHours: number;
+  /** Открыть сразу на шаге (например, «Фото» из профиля) */
+  initialStep?: StepKey;
 };
 
 const MAX_PHOTOS = 5;
@@ -151,7 +154,7 @@ const optionList = (field: keyof typeof OPTIONS, labels: Record<string, string>)
 export function ProfileWizard(props: WizardProps) {
   const { t, genderId, lang } = props;
   const [data, setData] = useState<ProfileData>(() => ({ prefMinAge: 18, prefMaxAge: 45, languages: [], prefRegionIds: [], prefNationalityIds: [], prefMaritalStatuses: [], ...props.initialData }));
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => Math.max(0, STEPS.findIndex((s) => s.key === props.initialStep)));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [photos, setPhotos] = useState<Photo[]>(props.initialPhotos);
   const [save, setSave] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -586,6 +589,8 @@ function PhotosStep({ photos, setPhotos, t, female }: { photos: Photo[]; setPhot
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  /** Фото, удаление которого нужно подтвердить */
+  const [removing, setRemoving] = useState<string | null>(null);
   const [busy, startBusy] = useTransition();
   const inputRef = useRef<HTMLInputElement>(null);
   // Фото не загрузилось (например, истёк вход) — продлеваем вход и перезагружаем картинки один раз
@@ -648,9 +653,7 @@ function PhotosStep({ photos, setPhotos, t, female }: { photos: Photo[]; setPhot
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => {
-                  if (window.confirm(tp.confirmRemove)) act(() => removePhotoAction(p.id));
-                }}
+                onClick={() => setRemoving(p.id)}
                 className="rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-rose-dark shadow transition-colors hover:bg-rose-soft disabled:opacity-60"
               >
                 {tp.remove}
@@ -701,6 +704,22 @@ function PhotosStep({ photos, setPhotos, t, female }: { photos: Photo[]; setPhot
       </ul>
 
       {error ? <FormAlert id="photo-error">{error}</FormAlert> : null}
+      {removing ? (
+        <ConfirmDialog
+          title={tp.confirmRemove}
+          text={tp.confirmRemoveText}
+          confirmLabel={tp.remove}
+          cancelLabel={tp.cancel}
+          danger
+          preview={`/api/cabinet/photos/${removing}`}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() => {
+            const id = removing;
+            setRemoving(null);
+            act(() => removePhotoAction(id));
+          }}
+        />
+      ) : null}
       {cameraOpen ? (
         <CameraCapture
           t={tp}

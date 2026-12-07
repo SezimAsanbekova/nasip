@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Header } from "@/components/landing/header";
 import { Hero } from "@/components/landing/hero";
 import { RevealObserver } from "@/components/landing/reveal";
-import { PaletteChoice, PALETTE_SCRIPT } from "@/components/landing/palette-choice";
+import { PaletteChoice } from "@/components/landing/palette-choice";
 import {
   Counters,
   Faq,
@@ -31,8 +31,6 @@ export default async function LandingPage({ params }: PageProps<"/[lang]">) {
 
   return (
     <div className="landing min-h-screen">
-      {/* Оформление (мужское / женское) ставится до отрисовки — без вспышки другого цвета */}
-      <script dangerouslySetInnerHTML={{ __html: PALETTE_SCRIPT }} />
       <Header lang={lang} dict={dict.nav} />
       <main>
         <Hero lang={lang} dict={dict.hero} />

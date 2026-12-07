@@ -1,0 +1,5 @@
+{
+  // Tailwind CSS v4: @theme, @utility, @custom-variant — правила Tailwind, а не ошибки.
+  // Встроенная проверка CSS в VS Code их не знает и подчёркивает зря.
+  "css.lint.unknownAtRules": "ignore"
+}

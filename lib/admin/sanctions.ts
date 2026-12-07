@@ -1,16 +1,20 @@
 import "server-only";
 
-import type { Prisma, SanctionType } from "@/lib/generated/prisma/client";
+import type { Prisma, ProfileModerationStatus, SanctionType } from "@/lib/generated/prisma/client";
 import { hashIdentifier } from "@/lib/auth/banned";
 import { prisma } from "@/lib/prisma";
 
 /**
  * Блокировки (ТЗ 3.11, 3.13): временная (срок задаёт сотрудник), постоянная
  * (с запретом повторной регистрации на тот же телефон и e-mail).
- * Во время блокировки анкета скрыта из поиска, все сессии завершены.
+ * Во время блокировки анкета скрыта из поиска; пользователь остаётся в кабинете
+ * (видит причину и может подать апелляцию), сотрудника выкидывает из панели.
  */
 
 type Tx = Prisma.TransactionClient;
+/** Анкета видна кандидатам в этих статусах (постмодерация) */
+const VISIBLE_STATUSES = ["approved", "pending", "changes_requested"] as const satisfies readonly ProfileModerationStatus[];
+
 export const BAN_TYPES = ["temporary_ban", "permanent_ban"] as const satisfies readonly SanctionType[];
 export type BanType = (typeof BAN_TYPES)[number];
 
@@ -44,7 +48,10 @@ export async function banUser(tx: Tx, input: BanInput) {
 
   await tx.user.update({ where: { id: input.userId }, data: { status: input.type === "permanent_ban" ? "banned" : "suspended" } });
   await tx.profile.updateMany({ where: { userId: input.userId }, data: { isSearchable: false } });
-  await tx.userSession.updateMany({ where: { userId: input.userId, revokedAt: null }, data: { revokedAt: now, revokeReason: "blocked" } });
+  // ТЗ 3.11: заблокированный пользователь остаётся в кабинете (видит причину, может подать апелляцию).
+  // Сотрудника — выкидываем из панели сразу.
+  const staff = await tx.userRole.count({ where: { userId: input.userId, revokedAt: null, role: { code: { in: ["moderator", "admin", "super_admin"] } } } });
+  if (staff) await tx.userSession.updateMany({ where: { userId: input.userId, revokedAt: null }, data: { revokedAt: now, revokeReason: "blocked" } });
 
   if (input.type === "permanent_ban") {
     const identifiers = [
@@ -81,8 +88,8 @@ export async function unbanUser(tx: Tx, { userId, revokedById }: { userId: strin
   });
   await tx.user.update({ where: { id: userId }, data: { status: "active" } });
   await tx.bannedIdentifier.deleteMany({ where: { sourceUserId: userId } });
-  // В поиск возвращаем только одобренную анкету
-  await tx.profile.updateMany({ where: { userId, moderationStatus: "approved" }, data: { isSearchable: true } });
+  // В поиск возвращаем анкету, которая была видна до блокировки (постмодерация: и ожидающую проверки)
+  await tx.profile.updateMany({ where: { userId, moderationStatus: { in: [...VISIBLE_STATUSES] } }, data: { isSearchable: true } });
   await tx.notification.create({
     data: {
       userId,
@@ -112,11 +119,33 @@ export async function releaseExpiredBans() {
   for (const { id } of expired) {
     await prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id }, data: { status: "active" } });
-      await tx.profile.updateMany({ where: { userId: id, moderationStatus: "approved" }, data: { isSearchable: true } });
+      await tx.profile.updateMany({ where: { userId: id, moderationStatus: { in: [...VISIBLE_STATUSES] } }, data: { isSearchable: true } });
       await tx.notification.create({
         data: { userId: id, notificationType: "account_unblocked", titleKey: "notifications.account.unblocked.title", bodyKey: "notifications.account.unblocked.body", data: { automatic: true } },
       });
     });
   }
   return expired.length;
+}
+
+/** Действующая блокировка пользователя (временная или постоянная). */
+export function activeBan(userId: string) {
+  const now = new Date();
+  return prisma.userSanction.findFirst({
+    where: { userId, revokedAt: null, type: { in: [...BAN_TYPES] }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+    orderBy: { startsAt: "desc" },
+    select: { id: true, type: true, reason: true, startsAt: true, endsAt: true },
+  });
+}
+
+/** Срок блокировки вышел, а статус ещё «заблокирован» — снять сразу, не дожидаясь фоновой задачи. */
+export async function releaseIfExpired(userId: string) {
+  if (await activeBan(userId)) return false;
+  const updated = await prisma.user.updateMany({ where: { id: userId, status: "suspended" }, data: { status: "active" } });
+  if (!updated.count) return false;
+  await prisma.profile.updateMany({ where: { userId, moderationStatus: { in: [...VISIBLE_STATUSES] } }, data: { isSearchable: true } });
+  await prisma.notification.create({
+    data: { userId, notificationType: "account_unblocked", titleKey: "notifications.account.unblocked.title", bodyKey: "notifications.account.unblocked.body", data: { automatic: true } },
+  });
+  return true;
 }

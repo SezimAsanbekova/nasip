@@ -109,8 +109,10 @@ export async function signInWithGoogle(profile: GoogleProfile, meta: RequestMeta
     if (await isIdentifierBanned(null, profile.email)) return { kind: "error", error: "blocked" };
     return { kind: "signup", profile };
   }
-  if (user.status !== "active") return { kind: "error", error: "blocked" };
   if ((await resolveAuthRole(user.id)) !== "user") return { kind: "error", error: "staff" };
+  // Заблокированный пользователь входит в кабинет и видит статус блокировки (ТЗ 3.11)
+  const blocked = user.status === "suspended" || user.status === "banned";
+  if (user.status !== "active" && !blocked) return { kind: "error", error: "blocked" };
 
   await issueSession(user.id, "user", meta);
   const now = new Date();

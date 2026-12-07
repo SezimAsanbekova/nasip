@@ -150,9 +150,11 @@ async function submitCredentials(audience: LoginAudience, lang: Locale, formData
 
   const passwordOk = await verifyPassword(user?.passwordHash ?? null, password);
   const role = user && passwordOk && user.status === "active" ? await resolveAuthRole(user.id) : null;
-  // Пароль верный, но аккаунт заблокирован — показываем срок и причину (ТЗ 3.13).
-  // Только после верного пароля: посторонний не узнает, заблокирован ли чужой номер.
+  // Пароль верный, но аккаунт заблокирован (ТЗ 3.11): пользователь входит в кабинет, где видит
+  // причину и срок и может подать апелляцию. Сотруднику — только сообщение о блокировке.
+  // Только после верного пароля: посторонний не узнает, заблокирован ли чужой аккаунт.
   if (audience === "site" && user && passwordOk && (user.status === "suspended" || user.status === "banned")) {
+    if ((await resolveAuthRole(user.id)) === "user") await completeLogin(audience, user.id, "user", lang, meta, "password");
     return { ...(await blockedState(user.id, lang)), email: login };
   }
   // Пароль верный, но телефон/e-mail так и не подтвердили — регистрацию нужно завершить заново

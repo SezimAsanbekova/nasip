@@ -205,7 +205,7 @@ export function Select({
           id={listId}
           role="listbox"
           aria-labelledby={buttonId}
-          className={`absolute top-full z-50 mt-2 max-h-72 ${compact ? "left-0 w-max min-w-full max-w-xs" : "inset-x-0"} animate-fade-up overflow-auto rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_50px_-20px_rgba(236,106,156,0.45)]`}
+          className={`absolute top-full z-50 mt-2 max-h-72 ${compact ? "left-0 w-max min-w-full max-w-xs" : "inset-x-0"} animate-fade-up overflow-auto rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_50px_-20px_rgb(var(--shadow-tint)/0.45)]`}
         >
           {options.map((o, i) => {
             const isSelected = o.value === value;
