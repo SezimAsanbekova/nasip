@@ -97,11 +97,12 @@ export function Header({ lang, dict }: { lang: Locale; dict: Dictionary["nav"] }
           </nav>
           <Link
             href={`/${lang}/login`}
-            className="hidden rounded-full border-2 border-line bg-surface px-5 py-2 text-sm font-bold text-navy transition-colors hover:border-rose hover:text-rose sm:block"
+            className="rounded-full border-2 border-line bg-surface px-4 py-1.5 text-sm font-bold whitespace-nowrap text-navy transition-colors hover:border-rose hover:text-rose sm:px-5 sm:py-2"
           >
             {dict.login}
           </Link>
-          <Link href={`/${lang}/register`} className={`relative overflow-hidden rounded-full px-5 py-2.5 text-sm font-bold ${primaryButton}`}>
+          {/* На телефоне «Создать анкету» — крупной кнопкой на первом экране, в шапке не помещается */}
+          <Link href={`/${lang}/register`} className={`relative hidden overflow-hidden rounded-full px-5 py-2.5 text-sm font-bold whitespace-nowrap sm:block ${primaryButton}`}>
             <span className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-shine bg-linear-to-r from-transparent via-white/50 to-transparent" />
             <span className="relative">{dict.cta}</span>
           </Link>

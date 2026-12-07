@@ -23,7 +23,7 @@ const ITEMS = [
 export function CabinetNav({ lang, t }: { lang: string; t: { label: string; home: string; candidates: string; settings: string } }) {
   const segment = useSelectedLayoutSegment();
   return (
-    <nav aria-label={t.label} className="flex gap-1 overflow-x-auto rounded-full border border-line bg-white p-1 lg:flex-col lg:rounded-3xl lg:p-2">
+    <nav aria-label={t.label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-full border border-line bg-white p-1 lg:flex lg:flex-col lg:rounded-3xl lg:p-2">
       {ITEMS.map(({ segment: s, path, key, Icon }) => {
         // Анкета (/cabinet/profile) — часть раздела «Профиль»
         const active = segment === s || (s === null && segment === "profile");
@@ -32,12 +32,12 @@ export function CabinetNav({ lang, t }: { lang: string; t: { label: string; home
             key={key}
             href={`/${lang}/cabinet${path}`}
             aria-current={active ? "page" : undefined}
-            className={`flex shrink-0 items-center gap-2.5 rounded-full px-4 py-2 text-sm font-semibold transition-colors lg:rounded-2xl lg:py-2.5 ${
+            className={`flex min-w-0 items-center justify-center gap-1.5 rounded-full px-2 py-2 text-[0.8rem] font-semibold transition-colors sm:gap-2.5 sm:px-4 sm:text-sm lg:justify-start lg:rounded-2xl lg:py-2.5 ${
               active ? "bg-rose-btn text-white shadow-md shadow-rose-btn/25" : "text-navy/75 hover:bg-blush hover:text-rose"
             }`}
           >
-            <Icon className="h-4.5 w-4.5" strokeWidth={2} />
-            {t[key]}
+            <Icon className="h-4 w-4 shrink-0 sm:h-4.5 sm:w-4.5" strokeWidth={2} />
+            <span className="truncate">{t[key]}</span>
           </Link>
         );
       })}

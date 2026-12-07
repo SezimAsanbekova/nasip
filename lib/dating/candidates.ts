@@ -50,17 +50,25 @@ type Person = {
   religiousPractice: string | null;
 };
 
-/** Доля требований prefs, которым соответствует человек (0..1). Возраст — всегда; остальное — если указано. */
+export type Criterion = "age" | "region" | "nationality" | "marital" | "children" | "religiosity";
+
+/** Каждое требование prefs и подходит ли под него человек. Возраст — всегда; остальное — если указано. */
+export function fitsDetail(prefs: Prefs, p: Person): { key: Criterion; ok: boolean }[] {
+  if (!prefs) return [];
+  const checks: { key: Criterion; ok: boolean }[] = [{ key: "age", ok: p.age !== null && p.age >= prefs.minAge && p.age <= prefs.maxAge }];
+  if (prefs.regions.length) checks.push({ key: "region", ok: Boolean(p.regionId && prefs.regions.some((r) => r.regionId === p.regionId)) });
+  if (prefs.nationalities.length) checks.push({ key: "nationality", ok: Boolean(p.nationalityId && prefs.nationalities.some((n) => n.nationalityId === p.nationalityId)) });
+  if (prefs.maritalStatuses.length) checks.push({ key: "marital", ok: prefs.maritalStatuses.includes(p.maritalStatus) });
+  if (prefs.acceptsChildren === false) checks.push({ key: "children", ok: p.childrenCount === 0 });
+  if (prefs.religiosity === "five_times") checks.push({ key: "religiosity", ok: p.religiousPractice === "five_times" });
+  if (prefs.religiosity === "sometimes") checks.push({ key: "religiosity", ok: p.religiousPractice === "five_times" || p.religiousPractice === "sometimes" });
+  return checks;
+}
+
+/** Доля требований prefs, которым соответствует человек (0..1). */
 function fits(prefs: Prefs, p: Person) {
-  if (!prefs) return 1;
-  const checks: boolean[] = [p.age !== null && p.age >= prefs.minAge && p.age <= prefs.maxAge];
-  if (prefs.regions.length) checks.push(Boolean(p.regionId && prefs.regions.some((r) => r.regionId === p.regionId)));
-  if (prefs.nationalities.length) checks.push(Boolean(p.nationalityId && prefs.nationalities.some((n) => n.nationalityId === p.nationalityId)));
-  if (prefs.maritalStatuses.length) checks.push(prefs.maritalStatuses.includes(p.maritalStatus));
-  if (prefs.acceptsChildren === false) checks.push(p.childrenCount === 0);
-  if (prefs.religiosity === "five_times") checks.push(p.religiousPractice === "five_times");
-  if (prefs.religiosity === "sometimes") checks.push(p.religiousPractice === "five_times" || p.religiousPractice === "sometimes");
-  return checks.filter(Boolean).length / checks.length;
+  const checks = fitsDetail(prefs, p);
+  return checks.length ? checks.filter((c) => c.ok).length / checks.length : 1;
 }
 
 const PREF_SELECT = {
@@ -268,6 +276,12 @@ export async function getCandidate(viewer: Viewer, userId: string, profileId: st
     region: profile.region ? name(profile.region.translations) : null,
     nationality: profile.nationality?.code === "other" ? profile.nationalityOther : profile.nationality ? name(profile.nationality.translations) : null,
     match: Math.round(((fits(viewer.preferences, them) + fits(profile.preferences, me)) / 2) * 100),
+    /** Заходил(а) за последние 7 дней */
+    onlineRecently: profile.user.lastActiveAt ? Date.now() - profile.user.lastActiveAt.getTime() < 7 * 86_400_000 : false,
+    /** Подходит ли кандидат под мои требования — по пунктам */
+    fitsMe: fitsDetail(viewer.preferences, them),
+    /** Подхожу ли я под требования кандидата — по пунктам */
+    fitsThem: fitsDetail(profile.preferences, me),
     favorite: favorite > 0,
     hidden: hidden > 0,
     matched: Boolean(match),

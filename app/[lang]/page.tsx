@@ -29,8 +29,9 @@ export default async function LandingPage({ params }: PageProps<"/[lang]">) {
     getStories(lang),
   ]);
 
+  // overflow-x-clip: декоративные круги фона не растягивают страницу вбок на телефоне (sticky-шапка при этом работает)
   return (
-    <div className="landing min-h-screen">
+    <div className="landing min-h-screen overflow-x-clip">
       <Header lang={lang} dict={dict.nav} />
       <main>
         <Hero lang={lang} dict={dict.hero} />

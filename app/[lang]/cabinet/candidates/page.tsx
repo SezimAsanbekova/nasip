@@ -3,12 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
-import { authInputClass } from "@/components/auth/form-kit";
 import { CandidateCardView } from "@/components/cabinet/candidate-card";
-import { ArrowRightIcon } from "@/components/landing/icons";
-import { Select } from "@/components/ui/select";
+import { CandidateFilters, SortSelect } from "@/components/cabinet/candidate-filters";
+import { ArrowRightIcon, HeartIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
-import { getViewer, listCandidates, PAGE_SIZE, type CandidateFilters } from "@/lib/dating/candidates";
+import { getViewer, listCandidates, PAGE_SIZE, type CandidateFilters as Filters } from "@/lib/dating/candidates";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { OPTIONS } from "@/lib/profile/fields";
@@ -29,7 +28,7 @@ const int = (v: string, min: number, max: number) => {
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function parseFilters(sp: Search): CandidateFilters {
+function parseFilters(sp: Search): Filters {
   const pick = <T extends string>(v: string, allowed: readonly T[]) => (allowed as readonly string[]).includes(v) ? (v as T) : undefined;
   return {
     ageFrom: int(one(sp.ageFrom), 18, 99),
@@ -66,15 +65,9 @@ export default async function CandidatesPage({ params, searchParams }: PageProps
   if (!hasLocale(lang)) notFound();
   const dict = await getDictionary(lang);
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{dict.candidates.title}</h1>
-        <p className="mt-1 max-w-2xl text-muted">{dict.candidates.subtitle}</p>
-      </div>
-      <Suspense fallback={<PanelSkeleton />}>
-        <Candidates lang={lang} dict={dict} searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense fallback={<PanelSkeleton />}>
+      <Candidates lang={lang} dict={dict} searchParams={searchParams} />
+    </Suspense>
   );
 }
 
@@ -107,111 +100,106 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
   ]);
   const femaleCandidates = viewer.genderId === 1;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const any = { value: "", label: t.filters.any };
-  const sel = `${authInputClass} py-2.5 text-sm`;
-  const activeFilters = ["ageFrom", "ageTo", "region", "nationality", "marital", "children", "prayer", "hijab", "education", "verified", "online"].some((k) => one(sp[k]));
+
+  // Выбранные фильтры — «таблетками» с крестиком
+  const regionName = (id?: string) => regions.find((r) => r.id === id)?.translations[0]?.name;
+  const natName = (id?: string) => nationalities.find((n) => n.id === id)?.translations[0]?.name;
+  const chips: { key: string[]; label: string }[] = [];
+  if (f.ageFrom || f.ageTo) chips.push({ key: ["ageFrom", "ageTo"], label: `${t.filters.age}: ${f.ageFrom ?? 18}–${f.ageTo ?? 99}` });
+  if (f.region) chips.push({ key: ["region"], label: regionName(f.region) ?? t.filters.region });
+  if (f.nationality) chips.push({ key: ["nationality"], label: natName(f.nationality) ?? t.filters.nationality });
+  if (f.marital) chips.push({ key: ["marital"], label: pf.options.maritalStatus[f.marital as keyof typeof pf.options.maritalStatus] });
+  if (f.children) chips.push({ key: ["children"], label: f.children === "yes" ? t.filters.childrenYes : t.filters.childrenNo });
+  if (f.prayer) chips.push({ key: ["prayer"], label: `${t.filters.prayer}: ${pf.options.religiousPractice[f.prayer as keyof typeof pf.options.religiousPractice]}` });
+  if (f.hijab) chips.push({ key: ["hijab"], label: `${t.filters.hijab}: ${pf.options.hijab[f.hijab as keyof typeof pf.options.hijab]}` });
+  if (f.education) chips.push({ key: ["education"], label: pf.options.education[f.education as keyof typeof pf.options.education] });
+  if (f.verified) chips.push({ key: ["verified"], label: t.filters.verified });
+  if (f.online) chips.push({ key: ["online"], label: t.filters.online });
+
+  const keep = Object.fromEntries(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
+  const options = {
+    regions: regions.map((r) => ({ value: r.id, label: r.translations[0]?.name ?? r.id })),
+    nationalities: nationalities.map((n) => ({ value: n.id, label: n.translations[0]?.name ?? n.id })),
+    marital: OPTIONS.maritalStatus.map((m) => ({ value: m, label: pf.options.maritalStatus[m] })),
+    prayer: OPTIONS.religiousPractice.map((p) => ({ value: p, label: pf.options.religiousPractice[p] })),
+    hijab: femaleCandidates ? OPTIONS.hijab.map((h) => ({ value: h, label: pf.options.hijab[h] })) : null,
+    education: OPTIONS.education.map((e) => ({ value: e, label: pf.options.education[e] })),
+  };
 
   return (
-    <div className="space-y-5">
-      {/* Вкладки */}
-      <nav className="flex flex-wrap gap-2">
-        {(["all", "favorites", "hidden"] as const).map((v) => {
-          const active = f.view === v;
-          const count = v === "favorites" ? counts.favorites : v === "hidden" ? counts.hidden : null;
-          return (
-            <Link
-              key={v}
-              href={hrefWith(base, sp, { view: v === "all" ? null : v, page: null })}
-              aria-current={active ? "page" : undefined}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${active ? "bg-rose-btn text-white shadow-md shadow-rose-btn/25" : "border border-line bg-white text-navy/75 hover:text-rose"}`}
-            >
-              {t.views[v]}
-              {count ? <span className="ml-1.5 opacity-70">{count}</span> : null}
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* Фильтры: обычная форма GET — работает и без JavaScript */}
-      {f.view === "all" ? (
-        <details className="group rounded-3xl border border-line bg-white" open={activeFilters}>
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 font-semibold text-navy">
-            {t.filters.title}
-            <span className="text-sm text-muted transition-transform group-open:rotate-180">⌄</span>
-          </summary>
-          <form method="get" action={base} className="grid gap-4 border-t border-line px-5 py-5 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-muted">{t.filters.age}</p>
-              <div className="flex items-center gap-2">
-                <input name="ageFrom" type="number" inputMode="numeric" min={18} max={99} defaultValue={f.ageFrom} placeholder={t.filters.from} aria-label={`${t.filters.age} ${t.filters.from}`} className={`${authInputClass} py-2.5 text-sm`} />
-                <span className="text-muted">—</span>
-                <input name="ageTo" type="number" inputMode="numeric" min={18} max={99} defaultValue={f.ageTo} placeholder={t.filters.to} aria-label={`${t.filters.age} ${t.filters.to}`} className={`${authInputClass} py-2.5 text-sm`} />
-              </div>
-            </div>
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-muted">{t.filters.region}</p>
-              <Select name="region" aria-label={t.filters.region} defaultValue={f.region ?? ""} className={sel} options={[any, ...regions.map((r) => ({ value: r.id, label: r.translations[0]?.name ?? r.id }))]} />
-            </div>
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-muted">{t.filters.nationality}</p>
-              <Select name="nationality" aria-label={t.filters.nationality} defaultValue={f.nationality ?? ""} className={sel} options={[any, ...nationalities.map((n) => ({ value: n.id, label: n.translations[0]?.name ?? n.id }))]} />
-            </div>
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-muted">{t.filters.marital}</p>
-              <Select name="marital" aria-label={t.filters.marital} defaultValue={f.marital ?? ""} className={sel} options={[any, ...OPTIONS.maritalStatus.map((m) => ({ value: m, label: pf.options.maritalStatus[m] }))]} />
-            </div>
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-muted">{t.filters.children}</p>
-              <Select name="children" aria-label={t.filters.children} defaultValue={f.children ?? ""} className={sel} options={[any, { value: "no", label: t.filters.childrenNo }, { value: "yes", label: t.filters.childrenYes }]} />
-            </div>
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-muted">{t.filters.prayer}</p>
-              <Select name="prayer" aria-label={t.filters.prayer} defaultValue={f.prayer ?? ""} className={sel} options={[any, ...OPTIONS.religiousPractice.map((p) => ({ value: p, label: pf.options.religiousPractice[p] }))]} />
-            </div>
-            {femaleCandidates ? (
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-muted">{t.filters.hijab}</p>
-                <Select name="hijab" aria-label={t.filters.hijab} defaultValue={f.hijab ?? ""} className={sel} options={[any, ...OPTIONS.hijab.map((h) => ({ value: h, label: pf.options.hijab[h] }))]} />
-              </div>
+    <div className="space-y-6">
+      {/* Шапка */}
+      <div className="relative overflow-hidden rounded-[2rem] bg-[linear-gradient(120deg,var(--color-blush),var(--color-rose-soft))] px-6 py-7 ring-1 ring-line sm:px-8">
+        <div className="pointer-events-none absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/50 blur-2xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{t.title}</h1>
+            <p className="mt-1 max-w-xl text-sm text-navy/70 sm:text-base">{t.subtitle}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {f.view === "all" ? (
+              <>
+                <SortSelect base={base} keep={keep} value={f.sort} t={t} />
+                <CandidateFilters
+                  base={base}
+                  keep={keep}
+                  values={{ ageFrom: f.ageFrom, ageTo: f.ageTo, region: f.region, nationality: f.nationality, marital: f.marital, children: f.children, prayer: f.prayer, hijab: f.hijab, education: f.education, verified: f.verified, online: f.online }}
+                  defaults={{ ageFrom: viewer.preferences?.minAge ?? 18, ageTo: viewer.preferences?.maxAge ?? 35 }}
+                  activeCount={chips.length}
+                  t={t}
+                  options={options}
+                />
+              </>
             ) : null}
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-muted">{t.filters.education}</p>
-              <Select name="education" aria-label={t.filters.education} defaultValue={f.education ?? ""} className={sel} options={[any, ...OPTIONS.education.map((e) => ({ value: e, label: pf.options.education[e] }))]} />
-            </div>
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-muted">{t.sort.label}</p>
-              <Select name="sort" aria-label={t.sort.label} defaultValue={f.sort} className={sel} options={(["match", "new", "online"] as const).map((s) => ({ value: s, label: t.sort[s] }))} />
-            </div>
-            <div className="flex flex-col justify-end gap-2 sm:col-span-2 lg:col-span-3">
-              <div className="flex flex-wrap gap-x-6 gap-y-2">
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-navy">
-                  <input type="checkbox" name="verified" value="1" defaultChecked={f.verified} className="h-4 w-4 accent-rose" />
-                  {t.filters.verified}
-                </label>
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-navy">
-                  <input type="checkbox" name="online" value="1" defaultChecked={f.online} className="h-4 w-4 accent-rose" />
-                  {t.filters.online}
-                </label>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                <button type="submit" className="rounded-full bg-rose-btn px-6 py-2.5 text-sm font-bold text-white shadow-md shadow-rose-btn/25 hover:bg-rose-btn-hover">
-                  {t.filters.apply}
-                </button>
-                {activeFilters ? (
-                  <Link href={base} className="text-sm font-semibold text-muted hover:text-rose">
-                    {t.filters.reset}
-                  </Link>
-                ) : null}
-              </div>
-            </div>
-          </form>
-        </details>
+          </div>
+        </div>
+      </div>
+
+      {/* Вкладки и выбранные фильтры */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav className="inline-flex rounded-full border border-line bg-white p-1">
+          {(["all", "favorites", "hidden"] as const).map((v) => {
+            const active = f.view === v;
+            const count = v === "favorites" ? counts.favorites : v === "hidden" ? counts.hidden : null;
+            return (
+              <Link
+                key={v}
+                href={hrefWith(base, sp, { view: v === "all" ? null : v, page: null })}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${active ? "bg-rose-btn text-white shadow-md shadow-rose-btn/25" : "text-navy/70 hover:text-rose"}`}
+              >
+                {t.views[v]}
+                {count ? <span className={`ml-1.5 ${active ? "text-white/80" : "text-muted"}`}>{count}</span> : null}
+              </Link>
+            );
+          })}
+        </nav>
+        <p className="text-sm font-semibold text-muted">{t.found.replace("{n}", String(total))}</p>
+      </div>
+
+      {f.view === "all" && chips.length ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {chips.map((chip) => (
+            <Link
+              key={chip.key.join()}
+              href={hrefWith(base, sp, Object.fromEntries([...chip.key.map((k) => [k, null]), ["page", null]]))}
+              className="group inline-flex items-center gap-1.5 rounded-full bg-rose-soft px-3.5 py-1.5 text-sm font-semibold text-rose-dark transition-colors hover:bg-rose hover:text-white"
+              aria-label={`${chip.label} — ${t.filters.remove}`}
+            >
+              {chip.label}
+              <span aria-hidden="true" className="text-base leading-none opacity-70 group-hover:opacity-100">×</span>
+            </Link>
+          ))}
+          <Link href={hrefWith(base, {}, { sort: f.sort === "match" ? null : f.sort })} className="px-2 text-sm font-semibold text-muted hover:text-rose">
+            {t.filters.reset}
+          </Link>
+        </div>
       ) : null}
 
-      <p className="text-sm font-semibold text-muted">{t.found.replace("{n}", String(total))}</p>
+
 
       {cards.length ? (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
           {cards.map((c) => (
             <li key={c.profileId}>
               <CandidateCardView c={c} href={`${base}/${c.profileId}`} t={t} marital={pf.options.maritalStatus} femaleCandidates={femaleCandidates} />
@@ -219,7 +207,12 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
           ))}
         </ul>
       ) : (
-        <p className="rounded-3xl border border-dashed border-line bg-white/60 px-6 py-10 text-center text-muted">{t.empty[f.view]}</p>
+        <div className="rounded-[2rem] border border-dashed border-line bg-white/70 px-6 py-14 text-center">
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blush text-rose">
+            <HeartIcon className="h-7 w-7" strokeWidth={2} />
+          </span>
+          <p className="mx-auto mt-4 max-w-sm text-muted">{t.empty[f.view]}</p>
+        </div>
       )}
 
       {pages > 1 ? (

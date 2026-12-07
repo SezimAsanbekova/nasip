@@ -125,7 +125,7 @@ export function CandidateActions({ profileId, name, status, favorite, hidden, t 
 
       {notice ? <p role="status" className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p> : null}
 
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+      <div className="grid gap-2 sm:grid-cols-2">
         <FavoriteToggle profileId={profileId} on={favorite} labels={{ on: t.actions.unfavorite, off: t.actions.favorite }} />
         {hidden ? (
           <button type="button" disabled={pending} onClick={() => start(async () => void (await hideAction(profileId, false)))} className="rounded-full border border-line bg-white px-5 py-3 text-sm font-semibold text-navy transition-colors hover:border-rose/40 hover:text-rose">
