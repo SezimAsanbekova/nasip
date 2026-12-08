@@ -38,6 +38,7 @@ export const getUserIdentity = cache(async (): Promise<UserIdentity | null> => {
           email: true,
           status: true,
           preferredLanguageCode: true,
+          waliName: true,
           profile: { select: { firstName: true, genderId: true } },
         },
       },
@@ -56,7 +57,8 @@ export const getUserIdentity = cache(async (): Promise<UserIdentity | null> => {
     phone: session.user.phone,
     email: session.user.email,
     preferredLanguageCode: session.user.preferredLanguageCode,
-    firstName: session.user.profile?.firstName ?? null,
+    // У вали нет анкеты — имя из аккаунта
+    firstName: session.user.profile?.firstName ?? session.user.waliName ?? null,
     genderId: session.user.profile?.genderId ?? null,
     blocked,
   };

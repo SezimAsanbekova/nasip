@@ -44,10 +44,13 @@ export async function resolveAuthRole(userId: string): Promise<AuthRole> {
   return codes.has("moderator") ? "moderator" : "user";
 }
 
-/** Создаёт сессию и выдаёт токены в httpOnly-cookie. Только в Server Action / Route Handler. */
-export async function issueSession(userId: string, role: AuthRole, meta: RequestMeta) {
+/**
+ * Создаёт сессию и выдаёт токены в httpOnly-cookie. Только в Server Action / Route Handler.
+ * ttlSeconds — свой срок (вали без пароля входит по ссылке, поэтому его сессия живёт дольше).
+ */
+export async function issueSession(userId: string, role: AuthRole, meta: RequestMeta, ttlSeconds?: number) {
   const refreshToken = randomBytes(32).toString("base64url");
-  const ttl = SESSION_TTL_SECONDS[role];
+  const ttl = ttlSeconds ?? SESSION_TTL_SECONDS[role];
 
   const session = await prisma.userSession.create({
     data: {

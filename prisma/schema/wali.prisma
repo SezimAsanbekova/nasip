@@ -8,8 +8,12 @@ model WaliInvitation {
   id            String               @id @default(uuid(7)) @db.Uuid
   /// Пользователь, который приглашает своего вали
   wardUserId    String               @map("ward_user_id") @db.Uuid
-  /// Нормализованный телефон приглашённого (E.164)
-  invitedPhone  String               @map("invited_phone") @db.VarChar(20)
+  /// Нормализованный телефон приглашённого (E.164) — устарело: приглашение по e-mail
+  invitedPhone  String?              @map("invited_phone") @db.VarChar(20)
+  /// E-mail приглашённого (lower-case): на него приходит ссылка
+  invitedEmail  String?              @map("invited_email") @db.VarChar(255)
+  /// Имя вали, как его записал подопечный (подставляется на странице приглашения)
+  invitedName   String?              @map("invited_name") @db.VarChar(100)
   invitedUserId String?              @map("invited_user_id") @db.Uuid
   /// father, brother, uncle, grandfather, son, imam, other
   relation      String               @db.VarChar(30)
@@ -25,6 +29,7 @@ model WaliInvitation {
 
   @@index([wardUserId, status])
   @@index([invitedPhone, status])
+  @@index([invitedEmail, status])
   @@map("wali_invitations")
 }
 

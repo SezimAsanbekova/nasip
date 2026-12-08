@@ -7,6 +7,7 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { checkMessage } from "@/lib/moderation/forbidden-words";
 import { prisma } from "@/lib/prisma";
 import { stripContacts } from "@/lib/profile/fields";
+import { chatApprovers, waliWatches } from "@/lib/wali/wali";
 import { getSettingNumber } from "@/lib/settings";
 
 /**
@@ -31,15 +32,26 @@ async function activeMatch(a: string, b: string) {
 async function ensureChat(match: { id: string; userOneId: string; userTwoId: string }) {
   const existing = await prisma.chat.findUnique({ where: { matchId: match.id }, select: { id: true, status: true } });
   if (existing) return existing;
+  // Режим «одобрение вали» (ТЗ 3.9): если у кого-то из пары он включён — чат закрыт до согласия вали
+  const approvers = await chatApprovers([match.userOneId, match.userTwoId]);
   try {
-    return await prisma.chat.create({
-      data: {
-        matchId: match.id,
-        status: "open",
-        openedAt: new Date(),
-        participants: { create: [{ userId: match.userOneId }, { userId: match.userTwoId }] },
-      },
-      select: { id: true, status: true },
+    return await prisma.$transaction(async (tx) => {
+      const chat = await tx.chat.create({
+        data: {
+          matchId: match.id,
+          status: approvers.length ? "locked" : "open",
+          openedAt: approvers.length ? null : new Date(),
+          participants: { create: [{ userId: match.userOneId }, { userId: match.userTwoId }] },
+        },
+        select: { id: true, status: true },
+      });
+      for (const a of approvers) {
+        await tx.waliApprovalRequest.create({ data: { relationshipId: a.id, type: "chat_open", matchId: match.id } });
+        await tx.notification.create({
+          data: { userId: a.waliUserId, notificationType: "wali_request", titleKey: "notifications.wali.request.title", bodyKey: "notifications.wali.request.body", data: { matchId: match.id, wardUserId: a.wardUserId } },
+        });
+      }
+      return chat;
     });
   } catch (error) {
     // Второй участник открыл чат одновременно
@@ -88,6 +100,10 @@ export async function getChat(userId: string, chatId: string) {
   const blocked = await prisma.userBlock.count({ where: { OR: [{ blockerUserId: userId, blockedUserId: otherUserId }, { blockerUserId: otherUserId, blockedUserId: userId }] } });
   return {
     id: chat.id,
+    /** Чат ждёт одобрения вали */
+    waitingWali: chat.status === "locked" && chat.match.status === "active",
+    /** В чате присутствует вали (видит переписку) — плашка для обоих (ТЗ 3.10) */
+    waliPresent: await waliWatches([userId, otherUserId]),
     /** Писать можно: чат открыт, пара активна, никто никого не заблокировал, собеседник не заблокирован модерацией */
     canWrite: chat.status === "open" && chat.match.status === "active" && !blocked && other.user.status === "active",
     closed: chat.status === "closed" || chat.match.status !== "active",

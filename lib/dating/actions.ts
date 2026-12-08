@@ -5,6 +5,7 @@ import { hasForbiddenWords } from "@/lib/moderation/forbidden-words";
 import { prisma } from "@/lib/prisma";
 import { stripContacts } from "@/lib/profile/fields";
 import { getSettingNumber } from "@/lib/settings";
+import { openChatWith } from "@/lib/chat/chat";
 import { getViewer, visibleTo } from "./candidates";
 
 /** Действия с кандидатом (ТЗ 3.8, 3.9, 3.13). Каждое проверяет, что кандидат виден этому человеку. */
@@ -59,7 +60,7 @@ export async function sendInterest(userId: string, profileId: string, rawMessage
   const now = new Date();
   const expiresAt = new Date(now.getTime() + (expirationDays ?? 30) * 86_400_000);
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.profileLike.findUnique({
       where: { senderUserId_receiverUserId: { senderUserId: userId, receiverUserId } },
       select: { id: true, status: true, cooldownUntil: true },
@@ -104,6 +105,9 @@ export async function sendInterest(userId: string, profileId: string, rawMessage
     });
     return { ok: true as const, status: "sent" as const };
   });
+  // Взаимная симпатия — сразу создаём чат: если включено «одобрение вали», вали получит заявку
+  if (result.ok && result.status === "matched") await openChatWith(userId, profileId);
+  return result;
 }
 
 export async function setFavorite(userId: string, profileId: string, on: boolean) {

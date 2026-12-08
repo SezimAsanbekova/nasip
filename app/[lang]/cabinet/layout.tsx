@@ -7,6 +7,7 @@ import { BlockedView } from "@/components/cabinet/blocked-view";
 import { getBlockState } from "@/lib/cabinet";
 import { getLikeCounts } from "@/lib/dating/likes";
 import { unreadTotal } from "@/lib/chat/chat";
+import { isWaliAccount, pendingApprovals } from "@/lib/wali/wali";
 import { AdminLangSwitch } from "@/components/admin/lang-switch";
 import { CabinetNav } from "@/components/cabinet/nav";
 import { LogoMark } from "@/components/landing/header";
@@ -43,6 +44,10 @@ async function AccountName({ lang }: { lang: Locale }) {
 /** Меню с цифрой новых симпатий */
 async function NavWithBadges({ lang, t }: { lang: Locale; t: Dictionary["cabinet"] }) {
   const user = await requireUser(lang);
+  if (await isWaliAccount(user.id)) {
+    const requests = (await pendingApprovals(user.id)).length;
+    return <CabinetNav lang={lang} t={t.nav} badges={{ guardian: requests }} wali />;
+  }
   const [{ incoming }, unread] = await Promise.all([getLikeCounts(user.id), unreadTotal(user.id)]);
   return <CabinetNav lang={lang} t={t.nav} badges={{ likes: incoming, chats: unread }} />;
 }

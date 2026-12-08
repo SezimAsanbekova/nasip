@@ -72,6 +72,15 @@ async function Conversation({ params }: { params: Promise<{ lang: string; id: st
         </header>
 
         {chat.closed ? <p className="bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">{t.closedNote}</p> : null}
+        {/* Вали (ТЗ 3.10): плашка видна обоим; «одобрение вали» — чат закрыт до его согласия */}
+        {chat.waitingWali ? (
+          <div className="bg-amber-50 px-4 py-2.5 text-center text-amber-900">
+            <p className="text-sm font-semibold">🛡 {dict.wali.chat.waiting}</p>
+            <p className="text-xs">{dict.wali.chat.waitingText}</p>
+          </div>
+        ) : chat.waliPresent && !chat.closed ? (
+          <p className="bg-emerald-50 px-4 py-1.5 text-center text-xs font-semibold text-emerald-800">🛡 {dict.wali.chat.present}</p>
+        ) : null}
 
         <ChatWindow chatId={chat.id} initial={messages} initialOtherRead={chat.otherReadSequence} canWrite={chat.canWrite} wallpaper={chat.wallpaper} otherName={chat.other.firstName} locale={htmlLang[lang]} t={t} />
       </section>

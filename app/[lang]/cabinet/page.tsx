@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
 import { ArrowRightIcon, CheckIcon, HeartIcon, PlayIcon, ShieldCheckIcon } from "@/components/landing/icons";
@@ -8,6 +8,7 @@ import { getCabinetHome, getProfileOverview, type ProfileOverview } from "@/lib/
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { getSettingNumber } from "@/lib/settings";
+import { isWaliAccount } from "@/lib/wali/wali";
 
 /** Профиль (ТЗ 3.7): как меня видят другие, статус проверки, фото, анкета. */
 
@@ -107,6 +108,8 @@ function PreviewCard({ p, t, pf }: { p: ProfileOverview; t: Texts; pf: ProfileTe
 
 async function Profile({ lang, t, pf }: { lang: Locale; t: Texts; pf: ProfileTexts }) {
   const user = await requireUser(lang);
+  // У вали нет анкеты — его главная страница «Подопечные»
+  if (await isWaliAccount(user.id)) redirect(`/${lang}/cabinet/guardian`);
   const [p, home, slaHours] = await Promise.all([getProfileOverview(user.id, lang), getCabinetHome(user.id), getSettingNumber("profile_moderation_sla_hours")]);
   if (!p) notFound();
   const statusKey = p.status === "pending" && !p.visible ? "pendingHidden" : p.status;

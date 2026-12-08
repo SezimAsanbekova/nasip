@@ -27,6 +27,8 @@ async function Settings({ lang, t }: { lang: Locale; t: Texts }) {
   const [account, sessions] = await Promise.all([getAccountSettings(user.id), listActiveSessions(user.id, now)]);
   const dateTime = new Intl.DateTimeFormat(htmlLang[lang], { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bishkek" });
   const date = new Intl.DateTimeFormat(htmlLang[lang], { dateStyle: "long", timeZone: "Asia/Bishkek" });
+  // Вали, вошедший по ссылке: ни почты, ни телефона, ни пароля
+  const linkOnly = !account.email && !account.phone;
 
   return (
     <div className="space-y-6">
@@ -35,6 +37,11 @@ async function Settings({ lang, t }: { lang: Locale; t: Texts }) {
         <p className="mt-1 text-muted">{t.subtitle}</p>
       </div>
 
+      {linkOnly ? (
+        <Card title={t.account}>
+          <p className="text-sm leading-relaxed text-navy/80">{t.linkOnly}</p>
+        </Card>
+      ) : (
       <Card title={t.account}>
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           <div>
@@ -57,6 +64,7 @@ async function Settings({ lang, t }: { lang: Locale; t: Texts }) {
         </dl>
         <p className="mt-4 text-xs text-muted">{t.changeContactsNote}</p>
       </Card>
+      )}
 
       <div className="grid items-start gap-6 xl:grid-cols-2">
         <Card title={t.language}>
@@ -76,22 +84,24 @@ async function Settings({ lang, t }: { lang: Locale; t: Texts }) {
           </ActionForm>
         </Card>
 
-        <Card title={t.password}>
-          <ActionForm action={changePasswordAction.bind(null, lang)} messages={t.messages} className="space-y-4" resetOnSuccess>
-            {account.passwordChangedAt ? <p className="text-xs text-muted">{t.passwordChanged.replace("{date}", date.format(account.passwordChangedAt))}</p> : null}
-            <Field label={t.currentPassword} htmlFor="cur-password">
-              <input id="cur-password" name="currentPassword" type="password" required autoComplete="current-password" maxLength={256} className={inputClass} />
-            </Field>
-            <Field label={t.newPassword} htmlFor="new-password">
-              <input id="new-password" name="newPassword" type="password" required maxLength={256} autoComplete="new-password" className={inputClass} />
-            </Field>
-            <Field label={t.newPassword2} htmlFor="new-password2">
-              <input id="new-password2" name="newPassword2" type="password" required maxLength={256} autoComplete="new-password" className={inputClass} />
-            </Field>
-            <p className="text-xs text-muted">{t.passwordNote}</p>
-            <SubmitButton className={buttonClass.primary}>{t.passwordSave}</SubmitButton>
-          </ActionForm>
-        </Card>
+        {linkOnly ? null : (
+          <Card title={t.password}>
+            <ActionForm action={changePasswordAction.bind(null, lang)} messages={t.messages} className="space-y-4" resetOnSuccess>
+              {account.passwordChangedAt ? <p className="text-xs text-muted">{t.passwordChanged.replace("{date}", date.format(account.passwordChangedAt))}</p> : null}
+              <Field label={t.currentPassword} htmlFor="cur-password">
+                <input id="cur-password" name="currentPassword" type="password" required autoComplete="current-password" maxLength={256} className={inputClass} />
+              </Field>
+              <Field label={t.newPassword} htmlFor="new-password">
+                <input id="new-password" name="newPassword" type="password" required maxLength={256} autoComplete="new-password" className={inputClass} />
+              </Field>
+              <Field label={t.newPassword2} htmlFor="new-password2">
+                <input id="new-password2" name="newPassword2" type="password" required maxLength={256} autoComplete="new-password" className={inputClass} />
+              </Field>
+              <p className="text-xs text-muted">{t.passwordNote}</p>
+              <SubmitButton className={buttonClass.primary}>{t.passwordSave}</SubmitButton>
+            </ActionForm>
+          </Card>
+        )}
       </div>
 
       <Card

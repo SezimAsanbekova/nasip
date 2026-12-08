@@ -20,6 +20,8 @@ model User {
   ageVerifiedAt         DateTime?  @map("age_verified_at") @db.Timestamptz(6)
   phoneVerifiedAt       DateTime?  @map("phone_verified_at") @db.Timestamptz(6)
   emailVerifiedAt       DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  /// Имя для аккаунтов без анкеты — вали (у пользователей имя в анкете, у сотрудников — в staff_profiles)
+  waliName              String?    @map("wali_name") @db.VarChar(100)
   preferredLanguageCode String     @default("ru") @map("preferred_language_code") @db.VarChar(5)
   timezone              String     @default("Asia/Bishkek") @db.VarChar(50)
   passwordChangedAt     DateTime?  @map("password_changed_at") @db.Timestamptz(6)
