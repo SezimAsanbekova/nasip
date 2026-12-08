@@ -31,6 +31,10 @@ model ChatParticipant {
   role             ChatParticipantRole @default(member)
   lastReadSequence BigInt              @default(0) @map("last_read_sequence")
   mutedUntil       DateTime?           @map("muted_until") @db.Timestamptz(6)
+  /// «Печатает…»: до этого момента собеседник видит индикатор
+  typingUntil      DateTime?           @map("typing_until") @db.Timestamptz(6)
+  /// Фон переписки, выбранный участником (видит только он): ключ из набора фонов
+  wallpaper        String?             @db.VarChar(30)
   joinedAt         DateTime            @default(now()) @map("joined_at") @db.Timestamptz(6)
   /// Для вали — момент отзыва доступа
   leftAt           DateTime?           @map("left_at") @db.Timestamptz(6)

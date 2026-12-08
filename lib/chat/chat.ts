@@ -78,7 +78,7 @@ export async function getChat(userId: string, chatId: string) {
       id: true,
       status: true,
       match: { select: { status: true, userOneId: true, userTwoId: true } },
-      participants: { select: { userId: true, lastReadSequence: true } },
+      participants: { select: { userId: true, lastReadSequence: true, typingUntil: true, wallpaper: true } },
     },
   });
   if (!chat) return null;
@@ -103,6 +103,10 @@ export async function getChat(userId: string, chatId: string) {
     },
     /** До какого номера сообщения собеседник прочитал — для отметки «прочитано» */
     otherReadSequence: Number(chat.participants.find((p) => p.userId === otherUserId)?.lastReadSequence ?? 0),
+    /** Мой фон переписки */
+    wallpaper: chat.participants.find((p) => p.userId === userId)?.wallpaper ?? null,
+    /** Собеседник сейчас печатает */
+    otherTyping: (chat.participants.find((p) => p.userId === otherUserId)?.typingUntil?.getTime() ?? 0) > Date.now(),
   };
 }
 
@@ -116,6 +120,8 @@ export type ChatMessage = {
   /** approved — доставлено; flagged — задержано на проверку; blocked — не доставлено */
   status: "approved" | "flagged" | "blocked" | "pending";
   createdAt: string;
+  /** system — служебное событие (например «изменил(а) фон чата»), body — код события */
+  kind: "text" | "system";
 };
 
 /**
@@ -132,7 +138,7 @@ export async function listMessages(userId: string, chatId: string, after = 0, li
     },
     orderBy: { sequenceNumber: after ? "asc" : "desc" },
     take: limit,
-    select: { id: true, sequenceNumber: true, senderUserId: true, body: true, moderationStatus: true, createdAt: true },
+    select: { id: true, sequenceNumber: true, senderUserId: true, body: true, moderationStatus: true, createdAt: true, type: true },
   });
   const ordered = after ? rows : rows.reverse();
   return ordered.map((m) => ({
@@ -142,6 +148,7 @@ export async function listMessages(userId: string, chatId: string, after = 0, li
     body: m.body,
     status: m.moderationStatus,
     createdAt: m.createdAt.toISOString(),
+    kind: m.type,
   }));
 }
 
@@ -181,7 +188,7 @@ export async function sendMessage(userId: string, chatId: string, rawBody: strin
     const dup = await prisma.message.findUnique({ where: { senderUserId_clientMessageId: { senderUserId: userId, clientMessageId } }, select: { id: true } });
     if (dup) {
       const [m] = await prisma.message.findMany({ where: { id: dup.id }, select: { id: true, sequenceNumber: true, body: true, moderationStatus: true, createdAt: true } });
-      return { ok: true, message: { id: m.id, seq: Number(m.sequenceNumber), mine: true, body: m.body, status: m.moderationStatus, createdAt: m.createdAt.toISOString() }, contactsRemoved: false, held: m.moderationStatus === "flagged" };
+      return { ok: true, message: { id: m.id, seq: Number(m.sequenceNumber), mine: true, body: m.body, status: m.moderationStatus, createdAt: m.createdAt.toISOString(), kind: "text" }, contactsRemoved: false, held: m.moderationStatus === "flagged" };
     }
   }
 
@@ -210,7 +217,8 @@ export async function sendMessage(userId: string, chatId: string, rawBody: strin
     await tx.messageModerationResult.create({
       data: { messageId: created.id, source: "dictionary", verdict: status, categories: verdict?.categories ?? [], processingMs: Date.now() - started },
     });
-    // Своё сообщение — прочитано автором
+    // Своё сообщение — прочитано автором; «печатает…» снимается
+    await tx.chatParticipant.updateMany({ where: { chatId, userId }, data: { typingUntil: null } });
     await tx.chatParticipant.updateMany({ where: { chatId, userId, lastReadSequence: { lt: seq } }, data: { lastReadSequence: seq } });
 
     if (status === "flagged") {
@@ -230,7 +238,7 @@ export async function sendMessage(userId: string, chatId: string, rawBody: strin
     return created;
   });
 
-  const view: ChatMessage = { id: message.id, seq: Number(message.sequenceNumber), mine: true, body: message.body, status: message.moderationStatus, createdAt: message.createdAt.toISOString() };
+  const view: ChatMessage = { id: message.id, seq: Number(message.sequenceNumber), mine: true, body: message.body, status: message.moderationStatus, createdAt: message.createdAt.toISOString(), kind: "text" };
   if (status === "blocked") return { ok: false, error: "blocked_gross", message: view };
   return { ok: true, message: view, contactsRemoved, held: status === "flagged" };
 }
@@ -259,9 +267,9 @@ export async function listChats(userId: string) {
             prisma.message.findFirst({
               where: { chatId, deletedAt: null, OR: [{ moderationStatus: "approved" }, { senderUserId: userId }] },
               orderBy: { sequenceNumber: "desc" },
-              select: { body: true, senderUserId: true, createdAt: true },
+              select: { body: true, senderUserId: true, createdAt: true, type: true },
             }),
-            prisma.message.count({ where: { chatId, deletedAt: null, moderationStatus: "approved", senderUserId: { not: userId }, sequenceNumber: { gt: readSeq } } }),
+            prisma.message.count({ where: { chatId, deletedAt: null, moderationStatus: "approved", type: "text", senderUserId: { not: userId }, sequenceNumber: { gt: readSeq } } }),
           ])
         : [null, 0];
       return {
@@ -272,6 +280,7 @@ export async function listChats(userId: string) {
         photoId: p.photos[0]?.id ?? null,
         isVerified: p.isVerified,
         lastBody: last?.body ?? null,
+        lastSystem: last?.type === "system",
         lastMine: last?.senderUserId === userId,
         at: last?.createdAt ?? m.matchedAt,
         unread,
@@ -288,7 +297,7 @@ export async function unreadTotal(userId: string) {
   });
   if (!parts.length) return 0;
   const counts = await Promise.all(
-    parts.map((p) => prisma.message.count({ where: { chatId: p.chatId, deletedAt: null, moderationStatus: "approved", senderUserId: { not: userId }, sequenceNumber: { gt: p.lastReadSequence } } })),
+    parts.map((p) => prisma.message.count({ where: { chatId: p.chatId, deletedAt: null, moderationStatus: "approved", type: "text", senderUserId: { not: userId }, sequenceNumber: { gt: p.lastReadSequence } } })),
   );
   return counts.reduce((a, b) => a + b, 0);
 }
@@ -306,4 +315,29 @@ export async function closeChat(userId: string, chatId: string) {
     prisma.chat.update({ where: { id: chat.id }, data: { status: "closed", closedAt: now } }),
   ]);
   return { ok: true };
+}
+
+/** «Печатает…» (как в мессенджерах): отметка живёт несколько секунд, клиент обновляет её, пока человек набирает. */
+export async function setTyping(userId: string, chatId: string, typing: boolean) {
+  await prisma.chatParticipant.updateMany({
+    where: { chatId, userId, leftAt: null },
+    data: { typingUntil: typing ? new Date(Date.now() + 6000) : null },
+  });
+}
+
+/** Фон переписки — свой у каждого участника. */
+/**
+ * Фон переписки. forBoth — сразу у обоих: в переписке появляется служебное сообщение
+ * «… изменил(а) фон чата», и собеседник может убрать его у себя.
+ */
+export async function setWallpaper(userId: string, chatId: string, wallpaper: string, forBoth: boolean) {
+  if (!forBoth) {
+    await prisma.chatParticipant.updateMany({ where: { chatId, userId }, data: { wallpaper } });
+    return;
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.chatParticipant.updateMany({ where: { chatId, leftAt: null }, data: { wallpaper } });
+    const [{ seq }] = await tx.$queryRaw<{ seq: bigint }[]>`UPDATE chats SET last_sequence_number = last_sequence_number + 1, last_message_at = now() WHERE id = ${chatId}::uuid RETURNING last_sequence_number AS seq`;
+    await tx.message.create({ data: { chatId, senderUserId: userId, sequenceNumber: seq, type: "system", body: `wallpaper:${wallpaper}`, moderationStatus: "approved" } });
+  });
 }

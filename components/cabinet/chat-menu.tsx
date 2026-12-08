@@ -1,17 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { closeChatAction } from "@/app/[lang]/cabinet/chats/actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
+import { isWallpaper } from "@/lib/chat/wallpapers";
 import { ReportButton } from "./candidate-actions";
+import { WALLPAPER_EVENT, WallpaperPicker } from "./wallpaper-picker";
 
 /** Меню «⋯» в шапке чата: пожаловаться, завершить знакомство. */
-export function ChatMenu({ lang, chatId, profileId, name, t, candidates }: { lang: string; chatId: string; profileId: string; name: string; t: Dictionary["chat"]; candidates: Dictionary["candidates"] }) {
+export function ChatMenu({ lang, chatId, profileId, name, t, candidates, wallpaper, canWrite }: { lang: string; chatId: string; profileId: string; name: string; t: Dictionary["chat"]; candidates: Dictionary["candidates"]; wallpaper: string | null; canWrite: boolean }) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [report, setReport] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [currentWallpaper, setCurrentWallpaper] = useState(isWallpaper(wallpaper) ? wallpaper : "default");
   const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const on = (e: Event) => setCurrentWallpaper((e as CustomEvent<string>).detail as typeof currentWallpaper);
+    window.addEventListener(WALLPAPER_EVENT, on);
+    return () => window.removeEventListener(WALLPAPER_EVENT, on);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -33,6 +44,16 @@ export function ChatMenu({ lang, chatId, profileId, name, t, candidates }: { lan
       </button>
       {open ? (
         <div className="absolute top-full right-0 z-30 mt-2 w-56 overflow-hidden rounded-2xl bg-white p-1.5 shadow-xl ring-1 ring-line">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setPicker(true);
+            }}
+            className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-navy hover:bg-blush"
+          >
+            {t.wallpaper.menu}
+          </button>
           <button type="button" onClick={() => {
               setOpen(false);
               setReport(true);
@@ -47,7 +68,22 @@ export function ChatMenu({ lang, chatId, profileId, name, t, candidates }: { lan
           </button>
         </div>
       ) : null}
-      {confirm ? (
+      {/* Окна — порталом в <body>: шапка чата с размытием фона иначе «запирает» их внутри себя */}
+      {picker
+        ? createPortal(
+            <WallpaperPicker
+              chatId={chatId}
+              current={currentWallpaper}
+              canShare={canWrite}
+              t={t.wallpaper}
+              onClose={() => {
+                setPicker(false);
+              }}
+            />,
+            document.body,
+          )
+        : null}
+      {confirm ? createPortal(
         <ConfirmDialog
           title={t.closeTitle}
           text={t.closeText}
@@ -60,9 +96,10 @@ export function ChatMenu({ lang, chatId, profileId, name, t, candidates }: { lan
             setConfirm(false);
             void closeChatAction(lang, chatId);
           }}
-        />
+        />,
+        document.body,
       ) : null}
-      {report ? <ReportButton profileId={profileId} name={name} t={candidates} startOpen onClose={() => setReport(false)} /> : null}
+      {report ? createPortal(<ReportButton profileId={profileId} name={name} t={candidates} startOpen onClose={() => setReport(false)} />, document.body) : null}
     </div>
   );
 }

@@ -68,12 +68,12 @@ async function Conversation({ params }: { params: Promise<{ lang: string; id: st
               <span className="block truncate text-xs text-muted">{chat.other.city ?? t.profile}</span>
             </span>
           </Link>
-          {!chat.closed ? <ChatMenu lang={lang} chatId={chat.id} profileId={chat.other.profileId} name={chat.other.firstName} t={t} candidates={dict.candidates} /> : null}
+          {!chat.closed ? <ChatMenu lang={lang} chatId={chat.id} profileId={chat.other.profileId} name={chat.other.firstName} t={t} candidates={dict.candidates} wallpaper={chat.wallpaper} canWrite={chat.canWrite} /> : null}
         </header>
 
         {chat.closed ? <p className="bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">{t.closedNote}</p> : null}
 
-        <ChatWindow chatId={chat.id} initial={messages} initialOtherRead={chat.otherReadSequence} canWrite={chat.canWrite} locale={htmlLang[lang]} t={t} />
+        <ChatWindow chatId={chat.id} initial={messages} initialOtherRead={chat.otherReadSequence} canWrite={chat.canWrite} wallpaper={chat.wallpaper} otherName={chat.other.firstName} locale={htmlLang[lang]} t={t} />
       </section>
     </div>
   );

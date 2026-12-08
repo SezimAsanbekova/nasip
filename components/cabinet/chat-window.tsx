@@ -2,7 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { sendAction } from "@/app/[lang]/cabinet/chats/actions";
+import { sendAction, typingAction, wallpaperAction } from "@/app/[lang]/cabinet/chats/actions";
+import { DARK_WALLPAPERS, isWallpaper, WALLPAPERS, type WallpaperKey } from "@/lib/chat/wallpapers";
+import { EmojiPicker } from "./emoji-picker";
+import { WALLPAPER_EVENT } from "./wallpaper-picker";
 import type { ChatMessage } from "@/lib/chat/chat";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
 
@@ -12,15 +15,29 @@ import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
  */
 
 type Texts = Dictionary["chat"];
-const POLL_MS = 3000;
+const POLL_MS = 2000;
+/** «Печатает…» отправляем не чаще раза в 3 секунды */
+const TYPING_EVERY_MS = 3000;
+
+/** Сообщение только из 1–3 эмодзи — показываем крупно, без «пузыря» (как в мессенджерах) */
+const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\s){1,24}$/u;
+const isBigEmoji = (text: string) => EMOJI_ONLY.test(text) && !/[0-9#*]/.test(text) && [...new Intl.Segmenter().segment(text.trim())].length <= 3;
 const MAX = 1000;
 
-function CheckMarks({ read }: { read: boolean }) {
+function CheckMarks({ read, muted = false }: { read: boolean; muted?: boolean }) {
   return (
-    <svg viewBox="0 0 20 12" className={`h-3 w-5 ${read ? "text-sky-200" : "text-white/70"}`} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 20 12" className={`h-3 w-5 ${muted ? (read ? "text-sky-500" : "text-muted") : read ? "text-sky-200" : "text-white/70"}`} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m1 6.5 3.5 3.5L11 2" />
       {read ? <path d="m8 9.5.5.5L15 2" /> : null}
     </svg>
+  );
+}
+
+function DayChip({ label }: { label: string }) {
+  return (
+    <p className="my-3 text-center">
+      <span className="rounded-full bg-white/80 px-3 py-1 text-[0.7rem] font-semibold text-muted ring-1 ring-line">{label}</span>
+    </p>
   );
 }
 
@@ -31,6 +48,8 @@ export function ChatWindow({
   initial,
   initialOtherRead,
   canWrite: initialCanWrite,
+  wallpaper: initialWallpaper,
+  otherName,
   locale,
   t,
 }: {
@@ -38,12 +57,30 @@ export function ChatWindow({
   initial: ChatMessage[];
   initialOtherRead: number;
   canWrite: boolean;
+  wallpaper: string | null;
+  otherName: string;
   locale: string;
   t: Texts;
 }) {
   const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>(initial);
   const [otherRead, setOtherRead] = useState(initialOtherRead);
+  const [otherTyping, setOtherTyping] = useState(false);
+  /** Служебное сообщение, у которого человек нажал «Убрать у себя» */
+  const [removedAt, setRemovedAt] = useState<string | null>(null);
+  const [wallpaper, setWallpaper] = useState<WallpaperKey>(isWallpaper(initialWallpaper) ? initialWallpaper : "default");
+  const dark = DARK_WALLPAPERS.includes(wallpaper);
+
+  // Фон выбран в меню чата — меняем сразу
+  useEffect(() => {
+    const on = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail;
+      if (isWallpaper(key)) setWallpaper(key);
+    };
+    window.addEventListener(WALLPAPER_EVENT, on);
+    return () => window.removeEventListener(WALLPAPER_EVENT, on);
+  }, []);
+  const typingSentAt = useRef(0);
   const [canWrite, setCanWrite] = useState(initialCanWrite);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -66,7 +103,7 @@ export function ChatWindow({
   useLayoutEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length]);
+  }, [messages.length, otherTyping]);
 
   const merge = useCallback((incoming: ChatMessage[]) => {
     if (!incoming.length) return;
@@ -91,9 +128,12 @@ export function ChatWindow({
           res = await fetch(`/api/chat/${chatId}/messages?after=${lastSeqRef.current}&read=1`, { cache: "no-store" });
         }
         if (!res.ok || stopped) return;
-        const data = (await res.json()) as { messages: ChatMessage[]; otherReadSequence: number; canWrite: boolean };
+        const data = (await res.json()) as { messages: ChatMessage[]; otherReadSequence: number; otherTyping: boolean; wallpaper: string | null; canWrite: boolean };
         merge(data.messages);
+        // Собеседник поставил фон «для обоих» — у нас он тоже меняется
+        if (data.messages.some((m) => m.kind === "system" && !m.mine)) setWallpaper(isWallpaper(data.wallpaper) ? data.wallpaper : "default");
         setOtherRead(data.otherReadSequence);
+        setOtherTyping(data.otherTyping && !data.messages.some((m) => !m.mine));
         setCanWrite(data.canWrite);
       } catch {
         // сеть пропала — следующий опрос попробует снова
@@ -110,6 +150,33 @@ export function ChatWindow({
     };
   }, [chatId, merge, router]);
 
+  /** Набираю текст — собеседник увидит «печатает…» */
+  const onType = (value: string) => {
+    setText(value.slice(0, MAX));
+    const now = Date.now();
+    if (value.trim() && now - typingSentAt.current > TYPING_EVERY_MS) {
+      typingSentAt.current = now;
+      void typingAction(chatId, true);
+    } else if (!value.trim() && typingSentAt.current) {
+      typingSentAt.current = 0;
+      void typingAction(chatId, false);
+    }
+  };
+
+  /** Эмодзи — в место курсора */
+  const insertEmoji = (emoji: string) => {
+    const el = inputRef.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    const next = (text.slice(0, start) + emoji + text.slice(end)).slice(0, MAX);
+    onType(next);
+    requestAnimationFrame(() => {
+      el?.focus();
+      const pos = start + emoji.length;
+      el?.setSelectionRange(pos, pos);
+    });
+  };
+
   const send = async (e?: FormEvent) => {
     e?.preventDefault();
     const body = text.trim();
@@ -118,6 +185,7 @@ export function ChatWindow({
     setNotice(null);
     try {
       const result = await sendAction(chatId, body, crypto.randomUUID());
+      typingSentAt.current = 0;
       if (result.ok) {
         merge([result.message]);
         setText("");
@@ -152,32 +220,72 @@ export function ChatWindow({
   const [now] = useState(() => Date.now());
   const today = dayKey(new Date(now).toISOString());
   const yesterday = dayKey(new Date(now - 86_400_000).toISOString());
+  const lastSystemId = messages.findLast((m) => m.kind === "system")?.id;
+  const showDay = (i: number) => i === 0 || dayKey(messages[i - 1].createdAt) !== dayKey(messages[i].createdAt);
   const dayLabel = (iso: string) => {
     const k = dayKey(iso);
     return k === today ? t.today : k === yesterday ? t.yesterday : date.format(new Date(iso));
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col transition-[background] duration-300" style={WALLPAPERS[wallpaper]}>
       <div ref={listRef} className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4 sm:px-5" aria-live="polite">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
-            <p className="font-display text-lg font-bold text-navy">{t.noMessages}</p>
-            <p className="max-w-xs text-sm text-muted">{t.rules}</p>
+          <div className="mx-auto flex h-full max-w-sm flex-col items-center justify-center gap-2 py-10 text-center">
+            {/* Подложка — чтобы текст читался на любом фоне */}
+            <div className={`rounded-3xl px-5 py-4 backdrop-blur ${dark ? "bg-navy/50" : "bg-white/75"}`}>
+              <p className={`font-display text-lg font-bold ${dark ? "text-white" : "text-navy"}`}>{t.noMessages}</p>
+              <p className={`mt-1 max-w-xs text-sm ${dark ? "text-white/75" : "text-muted"}`}>{t.rules}</p>
+            </div>
           </div>
         ) : null}
         {messages.map((m, i) => {
-          const showDay = i === 0 || dayKey(messages[i - 1].createdAt) !== dayKey(m.createdAt);
+          if (m.kind === "system") {
+            const key = m.body.startsWith("wallpaper:") ? m.body.slice("wallpaper:".length) : "";
+            const name = isWallpaper(key) ? t.wallpaper.names[key] : key;
+            const isReset = key === "default";
+            const text = m.mine
+              ? isReset ? t.wallpaper.resetByMe : t.wallpaper.changedByMe.replace("{name}", name)
+              : (isReset ? t.wallpaper.resetByOther : t.wallpaper.changedByOther).replace("{who}", otherName).replace("{name}", name);
+            return (
+              <div key={m.id}>
+                {showDay(i) ? <DayChip label={dayLabel(m.createdAt)} /> : null}
+                <div className="my-2 flex flex-col items-center gap-1 text-center">
+                  <span className={`rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm backdrop-blur ${dark ? "bg-navy/60 text-white" : "bg-white/85 text-navy/75 ring-1 ring-line"}`}>🎨 {text}</span>
+                  {!m.mine && !isReset && m.id === lastSystemId && wallpaper !== "default" && removedAt !== m.id ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRemovedAt(m.id);
+                        setWallpaper("default");
+                        void wallpaperAction(chatId, "default", false);
+                      }}
+                      className={`text-xs font-semibold underline-offset-2 hover:underline ${dark ? "text-white/80" : "text-rose"}`}
+                    >
+                      {t.wallpaper.removeMine}
+                    </button>
+                  ) : removedAt === m.id ? (
+                    <span className={`text-xs ${dark ? "text-white/70" : "text-muted"}`}>{t.wallpaper.removed}</span>
+                  ) : null}
+                </div>
+              </div>
+            );
+          }
           const failed = m.status === "blocked";
           const held = m.status === "flagged" || m.status === "pending";
           return (
             <div key={m.id}>
-              {showDay ? (
-                <p className="my-3 text-center">
-                  <span className="rounded-full bg-white/80 px-3 py-1 text-[0.7rem] font-semibold text-muted ring-1 ring-line">{dayLabel(m.createdAt)}</span>
-                </p>
-              ) : null}
+              {showDay(i) ? <DayChip label={dayLabel(m.createdAt)} /> : null}
               <div className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
+                {isBigEmoji(m.body) && !failed && !held ? (
+                  <div className={`max-w-[80%] px-1 ${m.mine ? "text-right" : "text-left"}`}>
+                    <span className="block text-5xl leading-tight">{m.body}</span>
+                    <span className={`mt-0.5 flex items-center gap-1 ${m.mine ? "justify-end" : "justify-start"} text-[0.65rem] ${dark ? "text-white/70" : "text-muted"}`}>
+                      {time.format(new Date(m.createdAt))}
+                      {m.mine ? <CheckMarks read={otherRead >= m.seq} muted /> : null}
+                    </span>
+                  </div>
+                ) : (
                 <div
                   className={`max-w-[80%] rounded-3xl px-4 py-2.5 text-[0.95rem] leading-snug break-words whitespace-pre-wrap shadow-sm ${
                     m.mine
@@ -195,10 +303,23 @@ export function ChatWindow({
                     {m.mine ? failed ? <span className="font-bold">· {t.notDelivered}</span> : held ? <span className="font-bold">· {t.held}</span> : <CheckMarks read={otherRead >= m.seq} /> : null}
                   </span>
                 </div>
+                )}
               </div>
             </div>
           );
         })}
+        {otherTyping ? (
+          <div className="flex justify-start pt-1" aria-live="polite">
+            <div className="flex items-center gap-2 rounded-3xl rounded-bl-lg bg-white px-4 py-3 shadow-sm ring-1 ring-line">
+              <span className="flex gap-1" aria-hidden="true">
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-rose/70" style={{ animationDelay: `${i * 150}ms` }} />
+                ))}
+              </span>
+              <span className="text-xs text-muted">{t.typing}</span>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="border-t border-line bg-white/90 px-3 pt-3 pb-3 backdrop-blur sm:px-5">
@@ -208,11 +329,18 @@ export function ChatWindow({
           </p>
         ) : null}
         {canWrite ? (
-          <form onSubmit={send} className="flex items-end gap-2">
+          <form onSubmit={send} className="flex items-end gap-1.5 sm:gap-2">
+            <EmojiPicker onPick={insertEmoji} label={t.emoji} />
             <textarea
               ref={inputRef}
               value={text}
-              onChange={(e) => setText(e.target.value.slice(0, MAX))}
+              onChange={(e) => onType(e.target.value)}
+              onBlur={() => {
+                if (typingSentAt.current) {
+                  typingSentAt.current = 0;
+                  void typingAction(chatId, false);
+                }
+              }}
               onKeyDown={onKey}
               rows={1}
               maxLength={MAX}

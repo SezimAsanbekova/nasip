@@ -24,7 +24,7 @@ export async function GET(request: Request, { params }: RouteContext<"/api/chat/
   if (url.searchParams.get("read") === "1" && last > 0) await markRead(user.id, id, last);
 
   return Response.json(
-    { messages, otherReadSequence: chat.otherReadSequence, canWrite: chat.canWrite, closed: chat.closed },
+    { messages, otherReadSequence: chat.otherReadSequence, otherTyping: chat.otherTyping, wallpaper: chat.wallpaper, canWrite: chat.canWrite, closed: chat.closed },
     { headers: { "Cache-Control": "no-store" } },
   );
 }
