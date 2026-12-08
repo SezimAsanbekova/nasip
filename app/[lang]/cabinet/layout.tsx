@@ -5,6 +5,8 @@ import { Suspense, type ReactNode } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
 import { BlockedView } from "@/components/cabinet/blocked-view";
 import { getBlockState } from "@/lib/cabinet";
+import { getLikeCounts } from "@/lib/dating/likes";
+import { unreadTotal } from "@/lib/chat/chat";
 import { AdminLangSwitch } from "@/components/admin/lang-switch";
 import { CabinetNav } from "@/components/cabinet/nav";
 import { LogoMark } from "@/components/landing/header";
@@ -38,6 +40,13 @@ async function AccountName({ lang }: { lang: Locale }) {
  * Заблокированный пользователь (ТЗ 3.11) остаётся в аккаунте, но вместо разделов кабинета
  * видит только статус блокировки и апелляцию.
  */
+/** Меню с цифрой новых симпатий */
+async function NavWithBadges({ lang, t }: { lang: Locale; t: Dictionary["cabinet"] }) {
+  const user = await requireUser(lang);
+  const [{ incoming }, unread] = await Promise.all([getLikeCounts(user.id), unreadTotal(user.id)]);
+  return <CabinetNav lang={lang} t={t.nav} badges={{ likes: incoming, chats: unread }} />;
+}
+
 async function BlockGate({ lang, t, children }: { lang: Locale; t: Dictionary["cabinet"]; children: ReactNode }) {
   const user = await requireUser(lang);
   if (!user.blocked) return children;
@@ -85,7 +94,9 @@ export default async function CabinetLayout({ children, params }: LayoutProps<"/
         <BlockGate lang={lang} t={t}>
           <div className="mx-auto max-w-6xl gap-8 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[14rem_1fr] lg:py-8">
             <aside className="mb-6 lg:sticky lg:top-24 lg:mb-0 lg:self-start">
-              <CabinetNav lang={lang} t={t.nav} />
+              <Suspense fallback={<CabinetNav lang={lang} t={t.nav} />}>
+                <NavWithBadges lang={lang} t={t} />
+              </Suspense>
             </aside>
             <main className="min-w-0">{children}</main>
           </div>

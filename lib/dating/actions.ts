@@ -49,8 +49,12 @@ export async function sendInterest(userId: string, profileId: string, rawMessage
   }
 
   const [limit, expirationDays] = await Promise.all([getSettingNumber("daily_likes_limit"), getSettingNumber("like_expiration_days")]);
-  const sentToday = await prisma.profileLike.count({ where: { senderUserId: userId, updatedAt: { gte: bishkekDayStart() }, status: { in: ["pending", "accepted"] } } });
-  if (sentToday >= (limit ?? 20)) return { ok: false, error: "limit" };
+  // Ответ взаимностью на чужой интерес лимитом не ограничиваем — лимит только на новые симпатии
+  const answering = await prisma.profileLike.count({ where: { senderUserId: receiverUserId, receiverUserId: userId, status: "pending" } });
+  if (!answering) {
+    const sentToday = await prisma.profileLike.count({ where: { senderUserId: userId, updatedAt: { gte: bishkekDayStart() }, status: { in: ["pending", "accepted"] } } });
+    if (sentToday >= (limit ?? 20)) return { ok: false, error: "limit" };
+  }
 
   const now = new Date();
   const expiresAt = new Date(now.getTime() + (expirationDays ?? 30) * 86_400_000);
@@ -174,4 +178,27 @@ export async function reportProfile(userId: string, profileId: string, reason: s
     }
   });
   return { ok: true };
+}
+
+/**
+ * Вежливый анонимный отказ (ТЗ 3.9): отправитель увидит нейтральное «сейчас не готов(а)
+ * к знакомству» и не сможет повторить симпатию до конца запрета (like_decline_cooldown_days).
+ */
+export async function declineInterest(userId: string, senderUserId: string) {
+  const cooldownDays = (await getSettingNumber("like_decline_cooldown_days")) ?? 90;
+  const now = new Date();
+  const updated = await prisma.profileLike.updateMany({
+    where: { senderUserId, receiverUserId: userId, status: "pending" },
+    data: { status: "declined", respondedAt: now, cooldownUntil: new Date(now.getTime() + cooldownDays * 86_400_000), expiresAt: null },
+  });
+  return { ok: updated.count === 1 };
+}
+
+/** Отозвать свою симпатию, пока на неё не ответили. */
+export async function withdrawInterest(userId: string, receiverUserId: string) {
+  const updated = await prisma.profileLike.updateMany({
+    where: { senderUserId: userId, receiverUserId, status: "pending" },
+    data: { status: "withdrawn", expiresAt: null },
+  });
+  return { ok: updated.count === 1 };
 }

@@ -1,0 +1,80 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { PanelSkeleton } from "@/components/admin/ui";
+import { ChatMenu } from "@/components/cabinet/chat-menu";
+import { ChatWindow } from "@/components/cabinet/chat-window";
+import { ShieldCheckIcon } from "@/components/landing/icons";
+import { requireUser } from "@/lib/auth/user";
+import { getChat, listMessages, markRead } from "@/lib/chat/chat";
+import { hasLocale, htmlLang } from "@/lib/i18n/config";
+import { getDictionary } from "@/lib/i18n/dictionaries";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function generateMetadata({ params }: PageProps<"/[lang]/cabinet/chats/[id]">): Promise<Metadata> {
+  const { lang } = await params;
+  if (!hasLocale(lang)) return {};
+  return { title: (await getDictionary(lang)).chat.metaTitle, robots: { index: false, follow: false } };
+}
+
+/** Переписка. Адрес (ID чата) читается внутри Suspense — оболочка кабинета показывается сразу. */
+export default function ChatPage({ params }: PageProps<"/[lang]/cabinet/chats/[id]">) {
+  return (
+    <Suspense fallback={<PanelSkeleton />}>
+      <Conversation params={params} />
+    </Suspense>
+  );
+}
+
+async function Conversation({ params }: { params: Promise<{ lang: string; id: string }> }) {
+  const { lang, id } = await params;
+  if (!hasLocale(lang) || !UUID_RE.test(id)) notFound();
+  const dict = await getDictionary(lang);
+  const t = dict.chat;
+  const user = await requireUser(lang);
+  const chat = await getChat(user.id, id);
+  if (!chat) notFound();
+  const messages = await listMessages(user.id, id);
+  const last = messages.at(-1)?.seq ?? 0;
+  if (last) await markRead(user.id, id, last);
+
+  return (
+    <div className="space-y-3">
+      <Link href={`/${lang}/cabinet/chats`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">
+        ← {t.back}
+      </Link>
+      <section className="flex h-[calc(100dvh-20rem)] min-h-[26rem] flex-col sm:h-[calc(100dvh-13rem)] sm:min-h-[28rem] overflow-hidden rounded-[1.75rem] bg-[linear-gradient(180deg,var(--color-cream),var(--color-blush))] ring-1 ring-line lg:h-[calc(100dvh-10rem)]">
+        {/* Шапка: собеседник */}
+        <header className="flex items-center gap-3 border-b border-line bg-white/90 px-4 py-3 backdrop-blur sm:px-5">
+          <Link href={`/${lang}/cabinet/candidates/${chat.other.profileId}`} className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-blush">
+              {chat.other.photoId ? (
+                // eslint-disable-next-line @next/next/no-img-element -- приватное фото с проверкой прав
+                <img src={`/api/photos/${chat.other.photoId}`} alt="" className="h-full w-full object-cover" draggable={false} />
+              ) : (
+                <span className="flex h-full w-full items-center justify-center font-display text-lg font-bold text-rose">{chat.other.firstName.slice(0, 1)}</span>
+              )}
+            </span>
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 font-display text-lg leading-tight font-bold text-navy">
+                <span className="truncate">
+                  {chat.other.firstName}
+                  {chat.other.age !== null ? <span className="font-semibold text-navy/55">, {chat.other.age}</span> : null}
+                </span>
+                {chat.other.isVerified ? <ShieldCheckIcon className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.2} /> : null}
+              </span>
+              <span className="block truncate text-xs text-muted">{chat.other.city ?? t.profile}</span>
+            </span>
+          </Link>
+          {!chat.closed ? <ChatMenu lang={lang} chatId={chat.id} profileId={chat.other.profileId} name={chat.other.firstName} t={t} candidates={dict.candidates} /> : null}
+        </header>
+
+        {chat.closed ? <p className="bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">{t.closedNote}</p> : null}
+
+        <ChatWindow chatId={chat.id} initial={messages} initialOtherRead={chat.otherReadSequence} canWrite={chat.canWrite} locale={htmlLang[lang]} t={t} />
+      </section>
+    </div>
+  );
+}

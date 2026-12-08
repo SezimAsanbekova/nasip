@@ -266,7 +266,7 @@ async function Candidate({ lang, dict, params }: { lang: Locale; dict: Dictionar
             ) : null}
 
             <div className="relative mt-auto">
-              <CandidateActions profileId={c.id} name={c.firstName} status={{ sent: c.sent, incoming: c.incoming, matched: c.matched }} favorite={c.favorite} hidden={c.hidden} t={t} />
+              <CandidateActions profileId={c.id} name={c.firstName} status={{ sent: c.sent, incoming: c.incoming, matched: c.matched }} favorite={c.favorite} hidden={c.hidden} t={t} lang={lang} />
             </div>
           </div>
         </div>

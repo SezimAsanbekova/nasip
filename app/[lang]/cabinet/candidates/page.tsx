@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
 import { CandidateCardView } from "@/components/cabinet/candidate-card";
-import { CandidateFilters, SortSelect } from "@/components/cabinet/candidate-filters";
+import { CandidateFilters, ResultsFade, SortSelect } from "@/components/cabinet/candidate-filters";
 import { ArrowRightIcon, HeartIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { getViewer, listCandidates, PAGE_SIZE, type CandidateFilters as Filters } from "@/lib/dating/candidates";
@@ -129,8 +129,11 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
   return (
     <div className="space-y-6">
       {/* Шапка */}
-      <div className="relative overflow-hidden rounded-[2rem] bg-[linear-gradient(120deg,var(--color-blush),var(--color-rose-soft))] px-6 py-7 ring-1 ring-line sm:px-8">
-        <div className="pointer-events-none absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/50 blur-2xl" />
+      {/* Без overflow-hidden на самом блоке — иначе обрезается выпадающий список сортировки */}
+      <div className="relative z-10 rounded-[2rem] bg-[linear-gradient(120deg,var(--color-blush),var(--color-rose-soft))] px-6 py-7 ring-1 ring-line sm:px-8">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]" aria-hidden="true">
+          <div className="absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/50 blur-2xl" />
+        </div>
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{t.title}</h1>
@@ -198,6 +201,7 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
 
 
 
+      <ResultsFade>
       {cards.length ? (
         <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
           {cards.map((c) => (
@@ -214,6 +218,8 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
           <p className="mx-auto mt-4 max-w-sm text-muted">{t.empty[f.view]}</p>
         </div>
       )}
+
+      </ResultsFade>
 
       {pages > 1 ? (
         <div className="flex items-center justify-between gap-3">

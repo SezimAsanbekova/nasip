@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Spinner } from "@/components/auth/form-kit";
 import { CheckIcon, ShieldCheckIcon } from "@/components/landing/icons";
 import { Select } from "@/components/ui/select";
@@ -42,6 +43,26 @@ type Props = {
 };
 
 const SEEN_KEY = "nasip-candidates-filters-seen";
+/** Сигнал «список обновляется» для карточек (они бледнеют, пока грузится новый порядок) */
+const LOADING_EVENT = "nasip:candidates-loading";
+const signal = (loading: boolean) => {
+  window.dispatchEvent(new CustomEvent(LOADING_EVENT, { detail: loading }));
+};
+
+/** Обёртка списка кандидатов: бледнеет, пока применяются сортировка или фильтры. */
+export function ResultsFade({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => setLoading(Boolean((e as CustomEvent<boolean>).detail));
+    window.addEventListener(LOADING_EVENT, on);
+    return () => window.removeEventListener(LOADING_EVENT, on);
+  }, []);
+  return (
+    <div className={`transition-opacity duration-200 ${loading ? "pointer-events-none opacity-40" : ""}`} aria-busy={loading}>
+      {children}
+    </div>
+  );
+}
 const AGE_PRESETS = [
   [18, 25],
   [25, 30],
@@ -112,6 +133,9 @@ export function CandidateFilters({ base, keep, values, defaults, activeCount, t,
   const [first, setFirst] = useState(false);
   const [draft, setDraft] = useState<FilterValues>(values);
   const [pending, start] = useTransition();
+  useEffect(() => {
+    signal(pending);
+  }, [pending]);
 
   const markSeen = () => {
     try {
@@ -191,7 +215,8 @@ export function CandidateFilters({ base, keep, values, defaults, activeCount, t,
         {activeCount ? <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-btn px-1.5 text-[0.7rem] font-bold text-white">{activeCount}</span> : null}
       </button>
 
-      {open ? (
+      {/* Портал в <body>: окно поверх всей страницы, а не внутри блока заголовка */}
+      {open ? createPortal(
         <div role="dialog" aria-modal="true" aria-labelledby="filters-title" className="fixed inset-0 z-[70] flex items-end justify-center bg-navy/40 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && close()}>
           <div className="flex max-h-[92vh] w-full max-w-xl animate-fade-up flex-col overflow-hidden rounded-t-[2rem] bg-cream shadow-2xl sm:rounded-[2rem]">
             {/* Шапка окна */}
@@ -274,7 +299,8 @@ export function CandidateFilters({ base, keep, values, defaults, activeCount, t,
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );
@@ -283,8 +309,13 @@ export function CandidateFilters({ base, keep, values, defaults, activeCount, t,
 /** Сортировка — выпадающий список, сразу меняет адрес. */
 export function SortSelect({ base, keep, value, t }: { base: string; keep: Record<string, string>; value: string; t: Texts }) {
   const router = useRouter();
+  const [pending, start] = useTransition();
+  useEffect(() => {
+    signal(pending);
+  }, [pending]);
   return (
-    <Select
+    <div className="flex items-center gap-2">
+      <Select
       aria-label={t.sort.label}
       defaultValue={value}
       compact
@@ -294,10 +325,12 @@ export function SortSelect({ base, keep, value, t }: { base: string; keep: Recor
         params.delete("page");
         if (v === "match") params.delete("sort");
         else params.set("sort", v);
-        router.push(params.toString() ? `${base}?${params}` : base);
+        start(() => router.push(params.toString() ? `${base}?${params}` : base));
       }}
       options={(["match", "new", "online"] as const).map((s) => ({ value: s, label: t.sort[s] }))}
       className="rounded-full border border-line bg-white px-4 py-2.5 text-sm font-semibold text-navy shadow-sm"
-    />
+      />
+      {pending ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-rose/30 border-t-rose" role="status" aria-label="…" /> : null}
+    </div>
   );
 }

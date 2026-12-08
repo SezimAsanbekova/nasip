@@ -1,0 +1,309 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+import { banUser } from "@/lib/admin/sanctions";
+import { ageFrom } from "@/lib/cabinet";
+import { Prisma } from "@/lib/generated/prisma/client";
+import { checkMessage } from "@/lib/moderation/forbidden-words";
+import { prisma } from "@/lib/prisma";
+import { stripContacts } from "@/lib/profile/fields";
+import { getSettingNumber } from "@/lib/settings";
+
+/**
+ * Чат (ТЗ 3.10, 3.11). Открывается только при взаимной симпатии (активная пара).
+ * Только текст и эмодзи, до 1000 символов, не больше 30 сообщений в минуту.
+ * Каждое сообщение проверяется до доставки: словарь запрещённых слов (грубое — не доставляется,
+ * автор блокируется на 3 суток; пограничное — задерживается до решения модератора),
+ * контакты вырезаются. Языковая модель (второй этап проверки) пока не подключена.
+ * Обновление — опросом раз в несколько секунд; WebSocket — следующим шагом.
+ */
+
+const MAX_LENGTH_DEFAULT = 1000;
+const RATE_DEFAULT = { count: 30, windowSeconds: 60 };
+
+/** Активная пара этих двоих (user_one_id < user_two_id). */
+async function activeMatch(a: string, b: string) {
+  const [userOneId, userTwoId] = [a, b].sort();
+  return prisma.match.findFirst({ where: { userOneId, userTwoId, status: "active" }, select: { id: true, userOneId: true, userTwoId: true } });
+}
+
+/** Чат пары: создаётся при первом открытии. */
+async function ensureChat(match: { id: string; userOneId: string; userTwoId: string }) {
+  const existing = await prisma.chat.findUnique({ where: { matchId: match.id }, select: { id: true, status: true } });
+  if (existing) return existing;
+  try {
+    return await prisma.chat.create({
+      data: {
+        matchId: match.id,
+        status: "open",
+        openedAt: new Date(),
+        participants: { create: [{ userId: match.userOneId }, { userId: match.userTwoId }] },
+      },
+      select: { id: true, status: true },
+    });
+  } catch (error) {
+    // Второй участник открыл чат одновременно
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return prisma.chat.findUniqueOrThrow({ where: { matchId: match.id }, select: { id: true, status: true } });
+    }
+    throw error;
+  }
+}
+
+/** Открыть (или создать) чат с человеком по ID его анкеты. null — пары нет. */
+export async function openChatWith(userId: string, profileId: string) {
+  const other = await prisma.profile.findUnique({ where: { id: profileId }, select: { userId: true } });
+  if (!other) return null;
+  const match = await activeMatch(userId, other.userId);
+  if (!match) return null;
+  return (await ensureChat(match)).id;
+}
+
+const OTHER_SELECT = {
+  id: true,
+  userId: true,
+  firstName: true,
+  genderId: true,
+  isVerified: true,
+  city: true,
+  user: { select: { dateOfBirth: true, lastActiveAt: true, status: true } },
+  photos: { where: { deletedAt: null, status: "approved" as const }, orderBy: [{ isPrimary: "desc" as const }, { sortOrder: "asc" as const }], take: 1, select: { id: true } },
+};
+
+/** Чат, в котором этот человек — участник; вместе с собеседником. */
+export async function getChat(userId: string, chatId: string) {
+  const chat = await prisma.chat.findFirst({
+    where: { id: chatId, participants: { some: { userId, leftAt: null } } },
+    select: {
+      id: true,
+      status: true,
+      match: { select: { status: true, userOneId: true, userTwoId: true } },
+      participants: { select: { userId: true, lastReadSequence: true } },
+    },
+  });
+  if (!chat) return null;
+  const otherUserId = chat.match.userOneId === userId ? chat.match.userTwoId : chat.match.userOneId;
+  const other = await prisma.profile.findUnique({ where: { userId: otherUserId }, select: OTHER_SELECT });
+  if (!other) return null;
+  const blocked = await prisma.userBlock.count({ where: { OR: [{ blockerUserId: userId, blockedUserId: otherUserId }, { blockerUserId: otherUserId, blockedUserId: userId }] } });
+  return {
+    id: chat.id,
+    /** Писать можно: чат открыт, пара активна, никто никого не заблокировал, собеседник не заблокирован модерацией */
+    canWrite: chat.status === "open" && chat.match.status === "active" && !blocked && other.user.status === "active",
+    closed: chat.status === "closed" || chat.match.status !== "active",
+    other: {
+      profileId: other.id,
+      userId: other.userId,
+      firstName: other.firstName,
+      age: ageFrom(other.user.dateOfBirth),
+      city: other.city,
+      isVerified: other.isVerified,
+      photoId: other.photos[0]?.id ?? null,
+      lastActiveAt: other.user.lastActiveAt,
+    },
+    /** До какого номера сообщения собеседник прочитал — для отметки «прочитано» */
+    otherReadSequence: Number(chat.participants.find((p) => p.userId === otherUserId)?.lastReadSequence ?? 0),
+  };
+}
+
+export type ChatView = NonNullable<Awaited<ReturnType<typeof getChat>>>;
+
+export type ChatMessage = {
+  id: string;
+  seq: number;
+  mine: boolean;
+  body: string;
+  /** approved — доставлено; flagged — задержано на проверку; blocked — не доставлено */
+  status: "approved" | "flagged" | "blocked" | "pending";
+  createdAt: string;
+};
+
+/**
+ * Сообщения чата. Собеседнику — только доставленные; автору — ещё и свои задержанные/недоставленные
+ * (чтобы он видел, что произошло). after — номер последнего известного сообщения (для опроса).
+ */
+export async function listMessages(userId: string, chatId: string, after = 0, limit = 100): Promise<ChatMessage[]> {
+  const rows = await prisma.message.findMany({
+    where: {
+      chatId,
+      deletedAt: null,
+      ...(after ? { sequenceNumber: { gt: BigInt(after) } } : {}),
+      OR: [{ moderationStatus: "approved" }, { senderUserId: userId }],
+    },
+    orderBy: { sequenceNumber: after ? "asc" : "desc" },
+    take: limit,
+    select: { id: true, sequenceNumber: true, senderUserId: true, body: true, moderationStatus: true, createdAt: true },
+  });
+  const ordered = after ? rows : rows.reverse();
+  return ordered.map((m) => ({
+    id: m.id,
+    seq: Number(m.sequenceNumber),
+    mine: m.senderUserId === userId,
+    body: m.body,
+    status: m.moderationStatus,
+    createdAt: m.createdAt.toISOString(),
+  }));
+}
+
+/** Прочитано до номера seq (не уменьшается). */
+export async function markRead(userId: string, chatId: string, seq: number) {
+  await prisma.chatParticipant.updateMany({
+    where: { chatId, userId, lastReadSequence: { lt: BigInt(seq) } },
+    data: { lastReadSequence: BigInt(seq) },
+  });
+}
+
+export type SendError = "not_found" | "closed" | "empty" | "too_long" | "rate" | "blocked_gross";
+export type SendResult =
+  | { ok: true; message: ChatMessage; contactsRemoved: boolean; held: boolean }
+  | { ok: false; error: SendError; message?: ChatMessage };
+
+/** Число блокировок за нарушения в чате — для «2-я блокировка — 7 суток» (ТЗ 3.11) */
+const chatBans = (userId: string) => prisma.userViolation.count({ where: { userId, detectedBy: "ai", entityType: "message", sanctionId: { not: null } } });
+
+export async function sendMessage(userId: string, chatId: string, rawBody: string, clientMessageId: string | null): Promise<SendResult> {
+  const chat = await getChat(userId, chatId);
+  if (!chat) return { ok: false, error: "not_found" };
+  if (!chat.canWrite) return { ok: false, error: "closed" };
+
+  const [maxLength, rate] = await Promise.all([
+    getSettingNumber("message_max_length"),
+    prisma.systemSetting.findUnique({ where: { settingKey: "message_rate_limit" }, select: { settingValue: true } }),
+  ]);
+  const limit = (rate?.settingValue as { count?: number; windowSeconds?: number } | null) ?? RATE_DEFAULT;
+
+  let body = rawBody.replace(/\r\n/g, "\n").trim();
+  if (!body) return { ok: false, error: "empty" };
+  if (body.length > (maxLength ?? MAX_LENGTH_DEFAULT)) return { ok: false, error: "too_long" };
+
+  // Повторная отправка того же сообщения (обрыв сети) — возвращаем уже сохранённое
+  if (clientMessageId) {
+    const dup = await prisma.message.findUnique({ where: { senderUserId_clientMessageId: { senderUserId: userId, clientMessageId } }, select: { id: true } });
+    if (dup) {
+      const [m] = await prisma.message.findMany({ where: { id: dup.id }, select: { id: true, sequenceNumber: true, body: true, moderationStatus: true, createdAt: true } });
+      return { ok: true, message: { id: m.id, seq: Number(m.sequenceNumber), mine: true, body: m.body, status: m.moderationStatus, createdAt: m.createdAt.toISOString() }, contactsRemoved: false, held: m.moderationStatus === "flagged" };
+    }
+  }
+
+  // Антиспам: не больше N сообщений за окно
+  const since = new Date(Date.now() - (limit.windowSeconds ?? 60) * 1000);
+  if ((await prisma.message.count({ where: { senderUserId: userId, createdAt: { gte: since } } })) >= (limit.count ?? 30)) return { ok: false, error: "rate" };
+
+  // Контакты вырезаем (ТЗ 3.11), автор получит предупреждение
+  const stripped = stripContacts(body);
+  const contactsRemoved = stripped.removed;
+  body = stripped.text || "…";
+
+  const started = Date.now();
+  const verdict = await checkMessage(body);
+  const status = verdict?.severity === "gross" ? "blocked" : verdict?.severity === "borderline" ? "flagged" : "approved";
+  const bodyHash = createHash("sha256").update(body.toLowerCase().replace(/\s+/g, " ")).digest("hex");
+  const previousBans = verdict?.severity === "gross" ? await chatBans(userId) : 0;
+
+  const message = await prisma.$transaction(async (tx) => {
+    // Номер сообщения в чате — атомарно
+    const [{ seq }] = await tx.$queryRaw<{ seq: bigint }[]>`UPDATE chats SET last_sequence_number = last_sequence_number + 1, last_message_at = now() WHERE id = ${chatId}::uuid RETURNING last_sequence_number AS seq`;
+    const created = await tx.message.create({
+      data: { chatId, senderUserId: userId, sequenceNumber: seq, clientMessageId, body, bodyHash, moderationStatus: status },
+      select: { id: true, sequenceNumber: true, body: true, moderationStatus: true, createdAt: true },
+    });
+    await tx.messageModerationResult.create({
+      data: { messageId: created.id, source: "dictionary", verdict: status, categories: verdict?.categories ?? [], processingMs: Date.now() - started },
+    });
+    // Своё сообщение — прочитано автором
+    await tx.chatParticipant.updateMany({ where: { chatId, userId, lastReadSequence: { lt: seq } }, data: { lastReadSequence: seq } });
+
+    if (status === "flagged") {
+      // Пограничный случай — модератору (вкладка «Сообщения»)
+      await tx.moderationQueue.create({ data: { entityType: "message", entityId: created.id, source: "ai_flag", priority: "high", dueAt: new Date(Date.now() + 3600_000) } });
+    }
+    if (status === "blocked") {
+      // Грубое нарушение: блокировка 3 суток, повторное — 7 суток; третье — решает модератор (ТЗ 3.11)
+      if (previousBans >= 2) {
+        await tx.moderationQueue.create({ data: { entityType: "message", entityId: created.id, source: "repeat_violation", priority: "urgent", dueAt: new Date(Date.now() + 3600_000) } });
+        await tx.userViolation.create({ data: { userId, violationType: verdict!.categories[0] ?? "profanity", severity: 5, detectedBy: "ai", entityType: "message", entityId: created.id } });
+      } else {
+        const sanctionId = await banUser(tx, { userId, type: "temporary_ban", days: previousBans === 0 ? 3 : 7, reason: "Нарушение правил общения в чате", issuedById: null });
+        await tx.userViolation.create({ data: { userId, sanctionId, violationType: verdict!.categories[0] ?? "profanity", severity: 4, detectedBy: "ai", entityType: "message", entityId: created.id } });
+      }
+    }
+    return created;
+  });
+
+  const view: ChatMessage = { id: message.id, seq: Number(message.sequenceNumber), mine: true, body: message.body, status: message.moderationStatus, createdAt: message.createdAt.toISOString() };
+  if (status === "blocked") return { ok: false, error: "blocked_gross", message: view };
+  return { ok: true, message: view, contactsRemoved, held: status === "flagged" };
+}
+
+/** Список чатов: собеседник, последнее сообщение, непрочитанные. */
+export async function listChats(userId: string) {
+  const matches = await prisma.match.findMany({
+    where: { status: "active", OR: [{ userOneId: userId }, { userTwoId: userId }] },
+    orderBy: { matchedAt: "desc" },
+    select: { id: true, userOneId: true, userTwoId: true, matchedAt: true, chat: { select: { id: true, lastMessageAt: true, participants: { where: { userId }, select: { lastReadSequence: true } } } } },
+  });
+  if (!matches.length) return [];
+  const otherIds = matches.map((m) => (m.userOneId === userId ? m.userTwoId : m.userOneId));
+  const profiles = await prisma.profile.findMany({ where: { userId: { in: otherIds } }, select: OTHER_SELECT });
+  const byUser = new Map(profiles.map((p) => [p.userId, p]));
+
+  const items = await Promise.all(
+    matches.map(async (m) => {
+      const otherId = m.userOneId === userId ? m.userTwoId : m.userOneId;
+      const p = byUser.get(otherId);
+      if (!p) return null;
+      const chatId = m.chat?.id ?? null;
+      const readSeq = m.chat?.participants[0]?.lastReadSequence ?? BigInt(0);
+      const [last, unread] = chatId
+        ? await Promise.all([
+            prisma.message.findFirst({
+              where: { chatId, deletedAt: null, OR: [{ moderationStatus: "approved" }, { senderUserId: userId }] },
+              orderBy: { sequenceNumber: "desc" },
+              select: { body: true, senderUserId: true, createdAt: true },
+            }),
+            prisma.message.count({ where: { chatId, deletedAt: null, moderationStatus: "approved", senderUserId: { not: userId }, sequenceNumber: { gt: readSeq } } }),
+          ])
+        : [null, 0];
+      return {
+        profileId: p.id,
+        chatId,
+        firstName: p.firstName,
+        age: ageFrom(p.user.dateOfBirth),
+        photoId: p.photos[0]?.id ?? null,
+        isVerified: p.isVerified,
+        lastBody: last?.body ?? null,
+        lastMine: last?.senderUserId === userId,
+        at: last?.createdAt ?? m.matchedAt,
+        unread,
+      };
+    }),
+  );
+  return items.filter((x): x is NonNullable<typeof x> => Boolean(x)).sort((a, b) => b.at.getTime() - a.at.getTime());
+}
+
+export async function unreadTotal(userId: string) {
+  const parts = await prisma.chatParticipant.findMany({
+    where: { userId, leftAt: null, chat: { status: "open", match: { status: "active" } } },
+    select: { chatId: true, lastReadSequence: true },
+  });
+  if (!parts.length) return 0;
+  const counts = await Promise.all(
+    parts.map((p) => prisma.message.count({ where: { chatId: p.chatId, deletedAt: null, moderationStatus: "approved", senderUserId: { not: userId }, sequenceNumber: { gt: p.lastReadSequence } } })),
+  );
+  return counts.reduce((a, b) => a + b, 0);
+}
+
+/**
+ * Завершить знакомство (ТЗ 3.10: при отмене симпатии чат закрывается для обоих).
+ * Пара закрывается, переписка остаётся только для чтения.
+ */
+export async function closeChat(userId: string, chatId: string) {
+  const chat = await prisma.chat.findFirst({ where: { id: chatId, participants: { some: { userId } } }, select: { id: true, matchId: true } });
+  if (!chat) return { ok: false };
+  const now = new Date();
+  await prisma.$transaction([
+    prisma.match.update({ where: { id: chat.matchId }, data: { status: "closed", closedAt: now, closedById: userId, closeReason: "user_closed" } }),
+    prisma.chat.update({ where: { id: chat.id }, data: { status: "closed", closedAt: now } }),
+  ]);
+  return { ok: true };
+}

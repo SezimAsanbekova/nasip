@@ -207,7 +207,14 @@ async function Profile({ lang, t, pf }: { lang: Locale; t: Texts; pf: ProfileTex
                 <HeartIcon className="h-4 w-4 text-rose" strokeWidth={2} />
                 {t.likesTitle}
               </p>
-              {home.newLikes > 0 ? <p className="mt-2 font-display text-3xl font-bold text-navy tabular-nums">{home.newLikes}</p> : <p className="mt-2 text-sm text-navy/70">{t.likesNone}</p>}
+              {home.newLikes > 0 ? (
+                <Link href={`/${lang}/cabinet/likes`} className="mt-2 flex items-center justify-between gap-2 font-display text-3xl font-bold text-navy tabular-nums hover:text-rose">
+                  {home.newLikes}
+                  <ArrowRightIcon className="h-5 w-5 text-rose" strokeWidth={2.2} />
+                </Link>
+              ) : (
+                <p className="mt-2 text-sm text-navy/70">{t.likesNone}</p>
+              )}
             </Card>
           </div>
 

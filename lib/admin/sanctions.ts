@@ -24,7 +24,8 @@ export type BanInput = {
   /** Только для временной блокировки */
   days?: number;
   reason: string;
-  issuedById: string;
+  /** null — автоматическая блокировка системой (AI-модерация чата) */
+  issuedById: string | null;
   reportId?: string | null;
 };
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { favoriteAction, hideAction, interestAction, reportAction } from "@/app/[lang]/cabinet/candidates/actions";
+import { openChatAction } from "@/app/[lang]/cabinet/chats/actions";
 import { authInputClass, FormAlert, Spinner } from "@/components/auth/form-kit";
 import { CheckIcon, FlagIcon, HeartIcon } from "@/components/landing/icons";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -82,7 +83,7 @@ function Modal({ title, text, children, onClose }: { title: string; text?: strin
 type Status = { sent: { status: string } | null; incoming: { message: string | null } | null; matched: boolean };
 
 /** Панель действий на странице анкеты кандидата. */
-export function CandidateActions({ profileId, name, status, favorite, hidden, t }: { profileId: string; name: string; status: Status; favorite: boolean; hidden: boolean; t: Texts }) {
+export function CandidateActions({ profileId, name, status, favorite, hidden, t, lang = "ru" }: { profileId: string; name: string; status: Status; favorite: boolean; hidden: boolean; t: Texts; lang?: string }) {
   const [modal, setModal] = useState<"interest" | "report" | "hide" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -100,12 +101,16 @@ export function CandidateActions({ profileId, name, status, favorite, hidden, t 
       ) : null}
 
       {status.matched ? (
-        <div className="rounded-2xl bg-emerald-50 px-4 py-3 text-center text-sm text-emerald-800">
-          <p className="flex items-center justify-center gap-2 font-bold">
+        <div className="space-y-2">
+          <p className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800">
             <HeartIcon className="h-4 w-4" strokeWidth={2.4} />
             {t.actions.matched}
           </p>
-          <p className="mt-0.5 text-xs">{t.actions.chatSoon}</p>
+          <form action={openChatAction.bind(null, lang, profileId)}>
+            <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-full bg-rose-btn px-6 py-3.5 font-bold text-white shadow-lg shadow-rose-btn/25 transition-[background-color,translate] hover:-translate-y-0.5 hover:bg-rose-btn-hover">
+              {t.actions.write}
+            </button>
+          </form>
         </div>
       ) : alreadySent ? (
         <p className="flex items-center justify-center gap-2 rounded-full bg-rose-soft px-5 py-3 text-sm font-bold text-rose-dark">
@@ -245,5 +250,22 @@ function ReportModal({ profileId, t, onClose, onDone }: { profileId: string; t: 
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** Жалоба из другого места (меню чата): сразу окно жалобы, после отправки — короткое «спасибо». */
+export function ReportButton({ profileId, t, onClose }: { profileId: string; name: string; t: Texts; startOpen?: boolean; onClose: () => void }) {
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    if (!sent) return;
+    const timer = setTimeout(onClose, 2500);
+    return () => clearTimeout(timer);
+  }, [sent, onClose]);
+  return sent ? (
+    <p role="status" className="fixed inset-x-4 bottom-6 z-[80] mx-auto max-w-sm rounded-2xl bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white shadow-xl">
+      {t.report.sent}
+    </p>
+  ) : (
+    <ReportModal profileId={profileId} t={t} onClose={onClose} onDone={() => setSent(true)} />
   );
 }
