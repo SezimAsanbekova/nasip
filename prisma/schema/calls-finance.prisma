@@ -30,6 +30,8 @@ model VideoCall {
   endedById        String?         @map("ended_by") @db.Uuid
   /// Повторное подключение в пределах video_call_reconnect_seconds не расходует лимит
   reconnectCount   Int             @default(0) @map("reconnect_count") @db.SmallInt
+  /// Когда в комнате последний раз были все нужные участники (для окна переподключения)
+  lastFullAt       DateTime?       @map("last_full_at") @db.Timestamptz(6)
   createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
 
   match     Match @relation(fields: [matchId], references: [id])

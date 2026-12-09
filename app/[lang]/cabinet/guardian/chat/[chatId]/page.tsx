@@ -5,6 +5,7 @@ import { PanelSkeleton } from "@/components/admin/ui";
 import { requireUser } from "@/lib/auth/user";
 import { hasLocale, htmlLang } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
+import { callEventText } from "@/lib/calls/format";
 import { prisma } from "@/lib/prisma";
 import { logAccess, waliAccess } from "@/lib/wali/wali";
 
@@ -45,7 +46,7 @@ async function WaliChat({ params }: { params: Promise<{ lang: string; chatId: st
   const [people, messages] = await Promise.all([
     prisma.profile.findMany({ where: { userId: { in: [chat.match.userOneId, chat.match.userTwoId] } }, select: { userId: true, firstName: true } }),
     prisma.message.findMany({
-      where: { chatId, deletedAt: null, moderationStatus: "approved", type: "text" },
+      where: { chatId, deletedAt: null, moderationStatus: "approved", OR: [{ type: "text" }, { type: "system", body: { startsWith: "call:" } }] },
       orderBy: { sequenceNumber: "asc" },
       take: 300,
       select: { id: true, senderUserId: true, body: true, createdAt: true },
@@ -69,6 +70,16 @@ async function WaliChat({ params }: { params: Promise<{ lang: string; chatId: st
         <div className="max-h-[70vh] space-y-1.5 overflow-y-auto px-4 py-4 sm:px-5">
           {messages.length === 0 ? <p className="py-10 text-center text-sm text-muted">—</p> : null}
           {messages.map((m) => {
+            const call = callEventText(m.body, dict.calls.chatEvent);
+            if (call) {
+              return (
+                <p key={m.id} className="my-2 text-center">
+                  <span className="inline-flex rounded-full bg-white/85 px-3.5 py-1.5 text-xs font-semibold text-navy/75 ring-1 ring-line">
+                    📹 {call} · {time.format(m.createdAt)}
+                  </span>
+                </p>
+              );
+            }
             const ward = m.senderUserId === wardId;
             return (
               <div key={m.id} className={`flex ${ward ? "justify-end" : "justify-start"}`}>

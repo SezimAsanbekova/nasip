@@ -22,6 +22,10 @@ model User {
   emailVerifiedAt       DateTime?  @map("email_verified_at") @db.Timestamptz(6)
   /// Имя для аккаунтов без анкеты — вали (у пользователей имя в анкете, у сотрудников — в staff_profiles)
   waliName              String?    @map("wali_name") @db.VarChar(100)
+  /// Согласие с правилами видеозвонка (скромный вид, запрет записи) — спрашивается перед первым звонком
+  callRulesAcceptedAt   DateTime?  @map("call_rules_accepted_at") @db.Timestamptz(6)
+  /// Видеозвонки только в присутствии вали (выбор пользователя, ТЗ 3.12)
+  callsWithWaliOnly     Boolean    @default(false) @map("calls_with_wali_only")
   preferredLanguageCode String     @default("ru") @map("preferred_language_code") @db.VarChar(5)
   timezone              String     @default("Asia/Bishkek") @db.VarChar(50)
   passwordChangedAt     DateTime?  @map("password_changed_at") @db.Timestamptz(6)

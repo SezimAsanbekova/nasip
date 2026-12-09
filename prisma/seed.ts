@@ -71,7 +71,7 @@ const SETTINGS: Setting[] = [
   { key: "daily_likes_limit", value: 50, type: "integer", description: "Симпатий в сутки (предложение)" },
   { key: "daily_video_calls_limit", value: 5, type: "integer", description: "Разных собеседников по видео в сутки" },
   { key: "video_call_per_partner_daily_limit", value: 1, type: "integer", description: "Звонков одному собеседнику в сутки" },
-  { key: "video_call_duration_seconds", value: 900, type: "integer", description: "Максимальная длительность звонка (предложение)" },
+  { key: "video_call_duration_seconds", value: 300, type: "integer", description: "Максимальная длительность звонка (ТЗ: 5 минут)" },
   { key: "video_call_price", value: 20000, type: "integer", description: "Стоимость звонка в тыйынах (200 сом)" },
   { key: "video_call_wait_seconds", value: 30, type: "integer", description: "Ожидание ответа до возврата резерва" },
   { key: "video_call_reconnect_seconds", value: 60, type: "integer", description: "Окно переподключения без расхода лимита" },

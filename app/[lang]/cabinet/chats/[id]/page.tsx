@@ -3,10 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
+import { CallButton } from "@/components/cabinet/call-button";
 import { ChatMenu } from "@/components/cabinet/chat-menu";
 import { ChatWindow } from "@/components/cabinet/chat-window";
 import { ShieldCheckIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
+import { hasAcceptedRules } from "@/lib/calls/calls";
+import { callPrice, som } from "@/lib/wallet/wallet";
 import { getChat, listMessages, markRead } from "@/lib/chat/chat";
 import { hasLocale, htmlLang } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
@@ -39,6 +42,7 @@ async function Conversation({ params }: { params: Promise<{ lang: string; id: st
   const messages = await listMessages(user.id, id);
   const last = messages.at(-1)?.seq ?? 0;
   if (last) await markRead(user.id, id, last);
+  const [rulesAccepted, price] = await Promise.all([hasAcceptedRules(user.id), callPrice()]);
 
   return (
     <div className="space-y-3">
@@ -68,6 +72,7 @@ async function Conversation({ params }: { params: Promise<{ lang: string; id: st
               <span className="block truncate text-xs text-muted">{chat.other.city ?? t.profile}</span>
             </span>
           </Link>
+          {!chat.closed ? <CallButton lang={lang} chatId={chat.id} rulesAccepted={rulesAccepted} disabled={!chat.canWrite} price={som(price)} t={dict.calls} /> : null}
           {!chat.closed ? <ChatMenu lang={lang} chatId={chat.id} profileId={chat.other.profileId} name={chat.other.firstName} t={t} candidates={dict.candidates} wallpaper={chat.wallpaper} canWrite={chat.canWrite} /> : null}
         </header>
 
@@ -82,7 +87,7 @@ async function Conversation({ params }: { params: Promise<{ lang: string; id: st
           <p className="bg-emerald-50 px-4 py-1.5 text-center text-xs font-semibold text-emerald-800">🛡 {dict.wali.chat.present}</p>
         ) : null}
 
-        <ChatWindow chatId={chat.id} initial={messages} initialOtherRead={chat.otherReadSequence} canWrite={chat.canWrite} wallpaper={chat.wallpaper} otherName={chat.other.firstName} locale={htmlLang[lang]} t={t} />
+        <ChatWindow chatId={chat.id} initial={messages} initialOtherRead={chat.otherReadSequence} canWrite={chat.canWrite} wallpaper={chat.wallpaper} otherName={chat.other.firstName} locale={htmlLang[lang]} t={t} callEvents={dict.calls.chatEvent} />
       </section>
     </div>
   );

@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 /** Фото кандидата: большое фото и миниатюры под ним. Фото девушек — размытые до взаимной симпатии. */
-export function CandidateGallery({ photos, name, blurred, blurredNote, emptyNote }: { photos: string[]; name: string; blurred: boolean; blurredNote: string; emptyNote: string }) {
+export function CandidateGallery({ photos, name, blurred, blurredNote, emptyNote, photoBase = "/api/photos" }: { photos: string[]; name: string; blurred: boolean; blurredNote: string; emptyNote: string; photoBase?: string }) {
   const [active, setActive] = useState(0);
   const current = photos[active];
 
@@ -12,7 +12,7 @@ export function CandidateGallery({ photos, name, blurred, blurredNote, emptyNote
       <div className="relative min-h-80 flex-1 overflow-hidden rounded-[1.5rem] bg-blush">
         {current ? (
           // eslint-disable-next-line @next/next/no-img-element -- приватное фото через route handler с проверкой прав
-          <img key={current} src={`/api/photos/${current}`} alt="" draggable={false} onContextMenu={(e) => e.preventDefault()} className="absolute inset-0 h-full w-full animate-fade-in object-cover" />
+          <img key={current} src={`${photoBase}/${current}`} alt="" draggable={false} onContextMenu={(e) => e.preventDefault()} className="absolute inset-0 h-full w-full animate-fade-in object-cover" />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-muted">
             <span className="flex h-24 w-24 items-center justify-center rounded-full bg-white font-display text-5xl font-bold text-rose shadow-sm">{name.slice(0, 1)}</span>
@@ -46,7 +46,7 @@ export function CandidateGallery({ photos, name, blurred, blurredNote, emptyNote
               className={`relative h-16 w-14 shrink-0 overflow-hidden rounded-xl transition ${i === active ? "ring-2 ring-rose ring-offset-2" : "opacity-70 hover:opacity-100"}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- приватное фото */}
-              <img src={`/api/photos/${id}`} alt="" draggable={false} className="h-full w-full object-cover" />
+              <img src={`${photoBase}/${id}`} alt="" draggable={false} className="h-full w-full object-cover" />
             </button>
           ))}
         </div>

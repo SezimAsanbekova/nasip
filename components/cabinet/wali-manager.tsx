@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import { cancelInviteAction, inviteAction, loginLinkAction, permissionAction, revokeAction, type InviteState } from "@/app/[lang]/cabinet/wali/actions";
+import { waliOnlyAction } from "@/app/[lang]/cabinet/calls/actions";
 import { authButtonClass, authInputClass, FormAlert, Spinner } from "@/components/auth/form-kit";
 import { CheckIcon } from "@/components/landing/icons";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -179,5 +180,28 @@ export function CancelInvite({ invitationId, label }: { invitationId: string; la
     <button type="button" disabled={pending} onClick={() => start(async () => void (await cancelInviteAction(invitationId)))} className="text-xs font-semibold text-muted hover:text-rose">
       {label}
     </button>
+  );
+}
+
+/** «Видеозвонки только в присутствии вали» (ТЗ 3.12) — переключатель, сохраняется сразу. */
+export function WaliOnlyCalls({ initial, title, text }: { initial: boolean; title: string; text: string }) {
+  const [on, setOn] = useState(initial);
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <p className="text-sm font-semibold text-navy">{title}</p>
+        <p className="mt-0.5 text-xs text-muted">{text}</p>
+      </div>
+      <Toggle
+        on={on}
+        disabled={pending}
+        label={title}
+        onChange={(v) => {
+          setOn(v);
+          start(async () => void (await waliOnlyAction(v)));
+        }}
+      />
+    </div>
   );
 }

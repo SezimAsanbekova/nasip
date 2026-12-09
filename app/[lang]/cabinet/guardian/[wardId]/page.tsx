@@ -41,8 +41,15 @@ async function Ward({ params }: { params: Promise<{ lang: string; wardId: string
         ← {t.back}
       </Link>
       <div className="rounded-[2rem] bg-[linear-gradient(120deg,var(--color-blush),var(--color-rose-soft))] px-6 py-6 ring-1 ring-line sm:px-8">
-        <h1 className="font-display text-3xl font-bold text-navy">{ward?.firstName}</h1>
-        {ward?.city ? <p className="mt-1 text-muted">{ward.city}</p> : null}
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-display text-3xl font-bold text-navy">{ward?.firstName}</h1>
+            {ward?.city ? <p className="mt-1 text-muted">{ward.city}</p> : null}
+          </div>
+          <Link href={`/${lang}/cabinet/guardian/${wardId}/profile`} className="rounded-full bg-rose-btn px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-rose-btn-hover">
+            {t.openProfile}
+          </Link>
+        </div>
       </div>
 
       <section className="space-y-3">

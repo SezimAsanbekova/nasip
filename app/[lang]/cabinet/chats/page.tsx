@@ -28,13 +28,13 @@ export default async function ChatsPage({ params }: PageProps<"/[lang]/cabinet/c
         <p className="mt-1 max-w-xl text-sm text-navy/70 sm:text-base">{dict.chat.subtitle}</p>
       </div>
       <Suspense fallback={<PanelSkeleton />}>
-        <Chats lang={lang} t={dict.chat} />
+        <Chats lang={lang} t={dict.chat} callEvent={dict.calls.listEvent} />
       </Suspense>
     </div>
   );
 }
 
-async function Chats({ lang, t }: { lang: Locale; t: Dictionary["chat"] }) {
+async function Chats({ lang, t, callEvent }: { lang: Locale; t: Dictionary["chat"]; callEvent: string }) {
   const user = await requireUser(lang);
   const chats = await listChats(user.id);
   const time = new Intl.DateTimeFormat(htmlLang[lang], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bishkek" });
@@ -77,7 +77,7 @@ async function Chats({ lang, t }: { lang: Locale; t: Dictionary["chat"] }) {
               </span>
               <span className="mt-0.5 flex items-center justify-between gap-2">
                 <span className={`truncate text-sm ${c.unread ? "font-semibold text-navy" : "text-muted"}`}>
-                  {c.lastSystem ? `🎨 ${t.wallpaper.listEvent}` : c.lastBody ? `${c.lastMine ? `${t.you}: ` : ""}${c.lastBody}` : t.newMatch}
+                  {c.lastSystem && c.lastBody?.startsWith("call:") ? `📹 ${callEvent}` : c.lastSystem ? `🎨 ${t.wallpaper.listEvent}` : c.lastBody ? `${c.lastMine ? `${t.you}: ` : ""}${c.lastBody}` : t.newMatch}
                 </span>
                 {c.unread ? <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-rose-btn px-1.5 text-[0.68rem] font-bold text-white">{c.unread}</span> : null}
               </span>

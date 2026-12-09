@@ -226,35 +226,61 @@ export async function listCandidates(viewer: Viewer, userId: string, f: Candidat
 
 export type CandidateCard = Awaited<ReturnType<typeof listCandidates>>["cards"][number];
 
+/** Полная анкета: всё, что показывается на странице кандидата (и вали — анкета подопечного). */
+const DETAIL_SELECT = {
+  ...CARD_SELECT,
+  district: true,
+  heightCm: true,
+  weightKg: true,
+  readyToRelocate: true,
+  childrenLiveTogether: true,
+  desiredChildren: true,
+  madhab: true,
+  madhabOther: true,
+  quranReading: true,
+  hijab: true,
+  beard: true,
+  wifeWork: true,
+  education: true,
+  occupation: true,
+  employment: true,
+  languages: true,
+  languagesOther: true,
+  housing: true,
+  aboutMe: true,
+  interests: true,
+  genderId: true,
+  photos: { where: { deletedAt: null, status: "approved" }, orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }], select: { id: true } },
+} satisfies Prisma.ProfileSelect;
+
+type DetailRow = Prisma.ProfileGetPayload<{ select: typeof DETAIL_SELECT }>;
+
+/** Возраст, «был(а) недавно» и названия региона/национальности на языке страницы. */
+function withNames(profile: DetailRow, lang: string) {
+  const name = (t: { languageCode: string; name: string }[]) => t.find((x) => x.languageCode === lang)?.name ?? t[0]?.name ?? null;
+  return {
+    ...profile,
+    age: ageFrom(profile.user.dateOfBirth),
+    region: profile.region ? name(profile.region.translations) : null,
+    nationality: profile.nationality?.code === "other" ? profile.nationalityOther : profile.nationality ? name(profile.nationality.translations) : null,
+    /** Заходил(а) за последние 7 дней */
+    onlineRecently: profile.user.lastActiveAt ? Date.now() - profile.user.lastActiveAt.getTime() < 7 * 86_400_000 : false,
+  };
+}
+
+export type ProfileDetail = ReturnType<typeof withNames>;
+
+/** Анкета по пользователю без проверки видимости — вызывающий сам проверяет права (вали → подопечный). */
+export async function getProfileDetail(userId: string, lang: string): Promise<ProfileDetail | null> {
+  const profile = await prisma.profile.findUnique({ where: { userId }, select: DETAIL_SELECT });
+  return profile ? withNames(profile, lang) : null;
+}
+
 /** Анкета кандидата целиком (только опубликованные данные и одобренные фото). */
 export async function getCandidate(viewer: Viewer, userId: string, profileId: string, lang: string) {
   const profile = await prisma.profile.findFirst({
     where: { AND: [{ id: profileId }, visibleTo({ id: viewer.id, userId, genderId: viewer.genderId })] },
-    select: {
-      ...CARD_SELECT,
-      district: true,
-      heightCm: true,
-      weightKg: true,
-      readyToRelocate: true,
-      childrenLiveTogether: true,
-      desiredChildren: true,
-      madhab: true,
-      madhabOther: true,
-      quranReading: true,
-      hijab: true,
-      beard: true,
-      wifeWork: true,
-      education: true,
-      occupation: true,
-      employment: true,
-      languages: true,
-      languagesOther: true,
-      housing: true,
-      aboutMe: true,
-      interests: true,
-      genderId: true,
-      photos: { where: { deletedAt: null, status: "approved" }, orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }], select: { id: true } },
-    },
+    select: DETAIL_SELECT,
   });
   if (!profile) return null;
 
@@ -265,19 +291,14 @@ export async function getCandidate(viewer: Viewer, userId: string, profileId: st
     prisma.profileLike.findUnique({ where: { senderUserId_receiverUserId: { senderUserId: profile.userId, receiverUserId: userId } }, select: { status: true, message: true } }),
     prisma.match.findFirst({ where: { status: "active", OR: [{ userOneId: userId, userTwoId: profile.userId }, { userOneId: profile.userId, userTwoId: userId }] }, select: { id: true } }),
   ]);
-  const age = ageFrom(profile.user.dateOfBirth);
+  const detail = withNames(profile, lang);
+  const age = detail.age;
   const me: Person = { age: viewer.age, regionId: viewer.regionId, nationalityId: viewer.nationalityId, maritalStatus: viewer.maritalStatus, childrenCount: viewer.childrenCount, religiousPractice: viewer.religiousPractice };
   const them: Person = { age, regionId: profile.regionId, nationalityId: profile.nationalityId, maritalStatus: profile.maritalStatus, childrenCount: profile.childrenCount, religiousPractice: profile.religiousPractice };
-  const name = (t: { languageCode: string; name: string }[]) => t.find((x) => x.languageCode === lang)?.name ?? t[0]?.name ?? null;
 
   return {
-    ...profile,
-    age,
-    region: profile.region ? name(profile.region.translations) : null,
-    nationality: profile.nationality?.code === "other" ? profile.nationalityOther : profile.nationality ? name(profile.nationality.translations) : null,
+    ...detail,
     match: Math.round(((fits(viewer.preferences, them) + fits(profile.preferences, me)) / 2) * 100),
-    /** Заходил(а) за последние 7 дней */
-    onlineRecently: profile.user.lastActiveAt ? Date.now() - profile.user.lastActiveAt.getTime() < 7 * 86_400_000 : false,
     /** Подходит ли кандидат под мои требования — по пунктам */
     fitsMe: fitsDetail(viewer.preferences, them),
     /** Подхожу ли я под требования кандидата — по пунктам */

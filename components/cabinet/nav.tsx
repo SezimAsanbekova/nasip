@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
-import { GearIcon, HeartIcon, UsersIcon } from "@/components/landing/icons";
+import { GearIcon, HeartIcon, UsersIcon, WalletIcon } from "@/components/landing/icons";
 
 function ChatIcon({ className = "", strokeWidth = 2 }: { className?: string; strokeWidth?: number }) {
   return (
@@ -27,6 +27,7 @@ const ITEMS = [
   { segment: "likes", path: "/likes", key: "likes", Icon: HeartIcon },
   { segment: "chats", path: "/chats", key: "chats", Icon: ChatIcon },
   { segment: "wali", path: "/wali", key: "wali", Icon: ShieldIcon },
+  { segment: "wallet", path: "/wallet", key: "wallet", Icon: WalletIcon },
   { segment: "settings", path: "/settings", key: "settings", Icon: GearIcon },
 ] as const;
 
@@ -51,7 +52,7 @@ export function CabinetNav({
   wali = false,
 }: {
   lang: string;
-  t: { label: string; home: string; candidates: string; likes: string; chats: string; wali: string; settings: string; guardian?: string };
+  t: { label: string; home: string; candidates: string; likes: string; chats: string; wali: string; wallet: string; settings: string; guardian?: string };
   badges?: Partial<Record<string, number>>;
   /** Аккаунт вали: свои разделы (подопечные и настройки) */
   wali?: boolean;
@@ -59,7 +60,13 @@ export function CabinetNav({
   const segment = useSelectedLayoutSegment();
   const items = wali ? WALI_ITEMS : ITEMS;
   return (
-    <nav aria-label={t.label} className="grid grid-cols-2 gap-1 rounded-3xl border border-line bg-white p-1 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none sm:rounded-full lg:flex lg:flex-col lg:rounded-3xl lg:p-2">
+    <nav
+      aria-label={t.label}
+      className={`grid grid-cols-2 gap-1 rounded-3xl border border-line bg-white p-1 [&>a:last-child:nth-child(odd)]:col-span-2 lg:flex lg:flex-col lg:rounded-3xl lg:p-2 ${
+        // Много разделов — на планшете в две строки по 4, иначе подписи обрезаются
+        items.length > 4 ? "sm:grid-cols-4 sm:[&>a:last-child:nth-child(odd)]:col-span-1" : "sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none sm:rounded-full sm:[&>a:last-child:nth-child(odd)]:col-span-1"
+      }`}
+    >
       {items.map(({ segment: s, path, key, Icon }) => {
         // Анкета (/cabinet/profile) — часть раздела «Профиль»
         const active = segment === s || (s === null && segment === "profile");

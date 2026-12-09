@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { sendAction, typingAction, wallpaperAction } from "@/app/[lang]/cabinet/chats/actions";
 import { DARK_WALLPAPERS, isWallpaper, WALLPAPERS, type WallpaperKey } from "@/lib/chat/wallpapers";
+import { callEventText } from "@/lib/calls/format";
+import { VideoIcon } from "./call-icons";
 import { EmojiPicker } from "./emoji-picker";
 import { WALLPAPER_EVENT } from "./wallpaper-picker";
 import type { ChatMessage } from "@/lib/chat/chat";
@@ -52,6 +54,7 @@ export function ChatWindow({
   otherName,
   locale,
   t,
+  callEvents,
 }: {
   chatId: string;
   initial: ChatMessage[];
@@ -61,6 +64,8 @@ export function ChatWindow({
   otherName: string;
   locale: string;
   t: Texts;
+  /** Тексты отметок о видеозвонках */
+  callEvents: Record<"completed" | "missed" | "declined" | "cancelled" | "failed", string>;
 }) {
   const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>(initial);
@@ -240,6 +245,24 @@ export function ChatWindow({
           </div>
         ) : null}
         {messages.map((m, i) => {
+          if (m.kind === "system" && m.body.startsWith("call:")) {
+            const text = callEventText(m.body, callEvents);
+            const missed = !m.body.startsWith("call:completed") || text === callEvents.failed;
+            return (
+              <div key={m.id}>
+                {showDay(i) ? <DayChip label={dayLabel(m.createdAt)} /> : null}
+                <div className="my-2 flex justify-center">
+                  <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-sm backdrop-blur ${dark ? "bg-navy/60 text-white" : "bg-white/85 text-navy/75 ring-1 ring-line"}`}>
+                    <span className={`flex h-5 w-5 items-center justify-center rounded-full ${missed ? "bg-red-100 text-red-600" : "bg-emerald-100 text-emerald-700"}`}>
+                      <VideoIcon className="h-3 w-3" />
+                    </span>
+                    {text}
+                    <span className={dark ? "text-white/60" : "text-muted"}>{time.format(new Date(m.createdAt))}</span>
+                  </span>
+                </div>
+              </div>
+            );
+          }
           if (m.kind === "system") {
             const key = m.body.startsWith("wallpaper:") ? m.body.slice("wallpaper:".length) : "";
             const name = isWallpaper(key) ? t.wallpaper.names[key] : key;

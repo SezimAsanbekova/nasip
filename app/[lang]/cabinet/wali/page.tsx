@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
-import { CancelInvite, NewLoginLink, RevokeWali, WaliInviteForm, WaliPermissions } from "@/components/cabinet/wali-manager";
+import { CancelInvite, NewLoginLink, RevokeWali, WaliInviteForm, WaliOnlyCalls, WaliPermissions } from "@/components/cabinet/wali-manager";
 import { ShieldCheckIcon, UsersIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
+import { prisma } from "@/lib/prisma";
 import { listMyWalis } from "@/lib/wali/wali";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/cabinet/wali">): Promise<Metadata> {
@@ -33,15 +34,16 @@ export default async function WaliPage({ params }: PageProps<"/[lang]/cabinet/wa
         </div>
       </div>
       <Suspense fallback={<PanelSkeleton />}>
-        <Content lang={lang} t={t} />
+        <Content lang={lang} t={t} calls={dict.calls} />
       </Suspense>
     </div>
   );
 }
 
-async function Content({ lang, t }: { lang: Locale; t: Dictionary["wali"] }) {
+async function Content({ lang, t, calls }: { lang: Locale; t: Dictionary["wali"]; calls: Dictionary["calls"] }) {
   const user = await requireUser(lang);
-  const { walis, invitations } = await listMyWalis(user.id);
+  const [{ walis, invitations }, me] = await Promise.all([listMyWalis(user.id), prisma.user.findUnique({ where: { id: user.id }, select: { callsWithWaliOnly: true } })]);
+  const waliOnly = me?.callsWithWaliOnly ?? false;
   const date = new Intl.DateTimeFormat(htmlLang[lang], { day: "numeric", month: "long", timeZone: "Asia/Bishkek" });
   const dateTime = new Intl.DateTimeFormat(htmlLang[lang], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bishkek" });
 
@@ -112,9 +114,14 @@ async function Content({ lang, t }: { lang: Locale; t: Dictionary["wali"] }) {
         ))}
       </div>
 
-      <aside className="rounded-[1.75rem] bg-white p-5 shadow-[0_10px_30px_-22px_rgb(var(--shadow-tint)/0.5)] ring-1 ring-line sm:p-6 lg:sticky lg:top-24">
-        <h2 className="mb-4 font-display text-lg font-bold text-navy">{t.invite.title}</h2>
-        <WaliInviteForm lang={lang} t={t} />
+      <aside className="space-y-5 lg:sticky lg:top-24">
+        <section className="rounded-[1.75rem] bg-white p-5 shadow-[0_10px_30px_-22px_rgb(var(--shadow-tint)/0.5)] ring-1 ring-line sm:p-6">
+          <h2 className="mb-4 font-display text-lg font-bold text-navy">{t.invite.title}</h2>
+          <WaliInviteForm lang={lang} t={t} />
+        </section>
+        <section className="rounded-[1.75rem] bg-white p-5 shadow-[0_10px_30px_-22px_rgb(var(--shadow-tint)/0.5)] ring-1 ring-line sm:p-6">
+          <WaliOnlyCalls initial={waliOnly} title={calls.waliOnly.title} text={calls.waliOnly.text} />
+        </section>
       </aside>
     </div>
   );

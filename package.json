@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "livekit": "livekit-server --config ~/.livekit/nasip.yaml",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -21,6 +22,8 @@
     "@prisma/client": "^7.10.1",
     "dotenv": "^18.0.10",
     "jose": "^6.2.19",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.20.1",
     "next": "16.4.6",
     "pg": "^8.23.1",
     "react": "19.3.0",

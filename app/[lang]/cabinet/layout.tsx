@@ -12,6 +12,7 @@ import { AdminLangSwitch } from "@/components/admin/lang-switch";
 import { CabinetNav } from "@/components/cabinet/nav";
 import { LogoMark } from "@/components/landing/header";
 import { PaletteSync } from "@/components/landing/palette-choice";
+import { CallWatcher } from "@/components/cabinet/call-watcher";
 import { LogoutIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
@@ -105,6 +106,10 @@ export default async function CabinetLayout({ children, params }: LayoutProps<"/
             </aside>
             <main className="min-w-0">{children}</main>
           </div>
+          {/* Входящие звонки и «вернуться в звонок» — на любой странице кабинета */}
+          <Suspense fallback={null}>
+            <CallWatcher lang={lang} t={dict.calls} />
+          </Suspense>
         </BlockGate>
       </Suspense>
     </div>
