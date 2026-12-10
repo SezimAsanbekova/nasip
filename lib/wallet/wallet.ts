@@ -3,6 +3,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSettingNumber } from "@/lib/settings";
+import { kickDispatch } from "@/lib/notifications/dispatch";
+import { notify } from "@/lib/notifications/notify";
 import { activeProvider } from "./provider";
 
 /**
@@ -10,7 +12,7 @@ import { activeProvider } from "./provider";
  * Каждая операция — двойная запись в wallet_ledger_entries (база проверяет баланс проводок).
  *   пополнение: Дт payment_gateway → Кт user_wallet
  *   оплата звонка: Дт user_wallet → Кт platform_revenue
- *   возврат: Дт refunds → Кт user_wallet
+ *   возврат: Дт platform_revenue → Кт user_wallet (как и ручной возврат в админке)
  * Резерв (wallet_holds) — не проводка: он лишь уменьшает «доступно» до ответа на звонок.
  */
 
@@ -155,8 +157,10 @@ export async function applyPaymentEvent(e: PaymentEvent): Promise<"processed" | 
     });
     const date = now.toISOString().slice(0, 10).replaceAll("-", "");
     await tx.paymentReceipt.create({ data: { paymentId: payment.id, receiptNumber: `NS-${date}-${randomBytes(4).toString("hex").toUpperCase()}`, fiscalData: { status: "pending_fiscalization" } } });
+    await notify(tx, payment.userId, "wallet_top_up", { amount: Number(payment.amount), paymentId: payment.id });
     return true;
   });
+  if (done) kickDispatch();
   await mark(done ? "processed" : "ignored");
   return done ? "processed" : "ignored";
 }
@@ -209,19 +213,23 @@ export async function refundCall(callId: string, reason: string) {
   await prisma.$transaction(async (tx) => {
     const charge = await tx.walletTransaction.findFirst({ where: { videoCallId: callId, type: "call_charge", status: "completed" }, select: { id: true, walletId: true, amount: true } });
     if (!charge) return;
-    const exists = await tx.walletTransaction.count({ where: { idempotencyKey: `refund:${callId}` } });
+    // Тот же ключ, что у ручного возврата в админке: второй возврат того же списания невозможен
+    const exists = await tx.walletTransaction.count({ where: { idempotencyKey: `refund:${charge.id}` } });
     if (exists) return;
     const wallet = await tx.wallet.update({ where: { id: charge.walletId }, data: { balance: { increment: charge.amount }, version: { increment: 1 } }, select: { balance: true } });
     const trx = await tx.walletTransaction.create({
-      data: { walletId: charge.walletId, type: "refund", status: "completed", amount: charge.amount, balanceAfter: wallet.balance, description: reason, videoCallId: callId, idempotencyKey: `refund:${callId}` },
+      data: { walletId: charge.walletId, type: "refund", status: "completed", amount: charge.amount, balanceAfter: wallet.balance, description: reason, videoCallId: callId, idempotencyKey: `refund:${charge.id}` },
       select: { id: true },
     });
     await tx.walletLedgerEntry.createMany({
       data: [
-        { transactionId: trx.id, walletId: null, accountCode: "refunds", direction: "debit", amount: charge.amount },
+        { transactionId: trx.id, walletId: null, accountCode: "platform_revenue", direction: "debit", amount: charge.amount },
         { transactionId: trx.id, walletId: charge.walletId, accountCode: "user_wallet", direction: "credit", amount: charge.amount },
       ],
     });
     await tx.refund.create({ data: { walletTransactionId: trx.id, amount: charge.amount, status: "succeeded", reason, processedAt: new Date() } });
+    const owner = await tx.wallet.findUniqueOrThrow({ where: { id: charge.walletId }, select: { userId: true } });
+    await notify(tx, owner.userId, "wallet_refund", { amount: Number(charge.amount), chargeId: charge.id });
   });
+  kickDispatch();
 }

@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { stripContacts } from "@/lib/profile/fields";
 import { chatApprovers, waliWatches } from "@/lib/wali/wali";
 import { getSettingNumber } from "@/lib/settings";
+import { notifyMessage } from "@/lib/notifications/notify";
 
 /**
  * Чат (ТЗ 3.10, 3.11). Открывается только при взаимной симпатии (активная пара).
@@ -256,6 +257,8 @@ export async function sendMessage(userId: string, chatId: string, rawBody: strin
 
   const view: ChatMessage = { id: message.id, seq: Number(message.sequenceNumber), mine: true, body: message.body, status: message.moderationStatus, createdAt: message.createdAt.toISOString(), kind: "text" };
   if (status === "blocked") return { ok: false, error: "blocked_gross", message: view };
+  // Собеседнику — уведомление (письмо/push; не чаще раза в 10 минут на чат)
+  if (status === "approved") await notifyMessage(chat.other.userId, userId, chatId).catch(() => {});
   return { ok: true, message: view, contactsRemoved, held: status === "flagged" };
 }
 
@@ -356,4 +359,19 @@ export async function setWallpaper(userId: string, chatId: string, wallpaper: st
     const [{ seq }] = await tx.$queryRaw<{ seq: bigint }[]>`UPDATE chats SET last_sequence_number = last_sequence_number + 1, last_message_at = now() WHERE id = ${chatId}::uuid RETURNING last_sequence_number AS seq`;
     await tx.message.create({ data: { chatId, senderUserId: userId, sequenceNumber: seq, type: "system", body: `wallpaper:${wallpaper}`, moderationStatus: "approved" } });
   });
+}
+
+/**
+ * Последнее непрочитанное входящее сообщение — для звука и всплывающей плашки на сайте.
+ * Текст обрезан; заблокированные модерацией и служебные сообщения не попадают.
+ */
+export async function latestIncoming(userId: string) {
+  const m = await prisma.message.findFirst({
+    where: { senderUserId: { not: userId }, type: "text", moderationStatus: "approved", deletedAt: null, chat: { status: "open", participants: { some: { userId, leftAt: null } } } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, chatId: true, body: true, sequenceNumber: true, senderUserId: true, chat: { select: { participants: { where: { userId }, select: { lastReadSequence: true } } } } },
+  });
+  if (!m || m.sequenceNumber <= (m.chat.participants[0]?.lastReadSequence ?? BigInt(0))) return null;
+  const sender = await prisma.profile.findUnique({ where: { userId: m.senderUserId! }, select: { firstName: true, photos: { where: { deletedAt: null, status: "approved" }, orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }], take: 1, select: { id: true } } } });
+  return { id: m.id, chatId: m.chatId, name: sender?.firstName ?? "", photoId: sender?.photos[0]?.id ?? null, text: m.body.length > 90 ? `${m.body.slice(0, 90)}…` : m.body };
 }

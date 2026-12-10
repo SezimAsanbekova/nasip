@@ -310,7 +310,7 @@ export function ChatWindow({
                   </div>
                 ) : (
                 <div
-                  className={`max-w-[80%] rounded-3xl px-4 py-2.5 text-[0.95rem] leading-snug break-words whitespace-pre-wrap shadow-sm ${
+                  className={`max-w-[80%] rounded-3xl px-4 py-2.5 text-[0.95rem] leading-snug [overflow-wrap:anywhere] whitespace-pre-wrap shadow-sm ${
                     m.mine
                       ? failed
                         ? "rounded-br-lg bg-red-50 text-red-800 ring-1 ring-red-200"

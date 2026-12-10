@@ -14,6 +14,7 @@ import { getDictionary } from "@/lib/i18n/dictionaries";
 import { withoutBrand } from "@/lib/email/template";
 import { deliverMessage, type DeliveryChannel } from "@/lib/messaging";
 import { prisma } from "@/lib/prisma";
+import { notify } from "@/lib/notifications/notify";
 
 /**
  * Восстановление пароля (ТЗ 3.3). Ответ всегда одинаковый — «если аккаунт
@@ -140,6 +141,7 @@ async function confirmReset(lang: Locale, fd: FormData, prev: ResetState): Promi
     });
     // ТЗ 3.3: все старые сессии завершаются
     await tx.userSession.updateMany({ where: { userId: updated.id, revokedAt: null }, data: { revokedAt: now, revokeReason: "password_reset" } });
+    await notify(tx, updated.id, "password_changed");
     return updated;
   });
   store.delete(PASSWORD_RESET_COOKIE);

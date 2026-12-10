@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
+import { useEffect, useState } from "react";
 import { GearIcon, HeartIcon, UsersIcon, WalletIcon } from "@/components/landing/icons";
 
 function ChatIcon({ className = "", strokeWidth = 2 }: { className?: string; strokeWidth?: number }) {
@@ -58,6 +59,14 @@ export function CabinetNav({
   wali?: boolean;
 }) {
   const segment = useSelectedLayoutSegment();
+  // Счётчик «Сообщения» обновляется без перезагрузки (событие от колокольчика)
+  const [live, setLive] = useState<{ chats?: number }>({});
+  useEffect(() => {
+    const on = (e: Event) => setLive((e as CustomEvent<{ chats: number }>).detail);
+    window.addEventListener("nasip:badges", on);
+    return () => window.removeEventListener("nasip:badges", on);
+  }, []);
+  const counts: Partial<Record<string, number>> = { ...badges, ...(live.chats !== undefined && !wali ? { chats: live.chats } : {}) };
   const items = wali ? WALI_ITEMS : ITEMS;
   return (
     <nav
@@ -81,8 +90,8 @@ export function CabinetNav({
           >
             <Icon className="h-4 w-4 shrink-0 sm:h-4.5 sm:w-4.5" strokeWidth={2} />
             <span className="truncate">{t[key as keyof typeof t]}</span>
-            {badges[key] ? (
-              <span className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[0.68rem] font-bold lg:ml-auto ${active ? "bg-white text-rose-dark" : "bg-rose-btn text-white"}`}>{badges[key]}</span>
+            {counts[key] ? (
+              <span className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[0.68rem] font-bold lg:ml-auto ${active ? "bg-white text-rose-dark" : "bg-rose-btn text-white"}`}>{counts[key]}</span>
             ) : null}
           </Link>
         );

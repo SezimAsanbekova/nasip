@@ -13,6 +13,7 @@ import { CabinetNav } from "@/components/cabinet/nav";
 import { LogoMark } from "@/components/landing/header";
 import { PaletteSync } from "@/components/landing/palette-choice";
 import { CallWatcher } from "@/components/cabinet/call-watcher";
+import { NotificationBell } from "@/components/cabinet/notification-bell";
 import { LogoutIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { hasLocale, htmlLang, type Locale } from "@/lib/i18n/config";
@@ -81,6 +82,9 @@ export default async function CabinetLayout({ children, params }: LayoutProps<"/
           <div className="flex items-center gap-2 sm:gap-3">
             <Suspense fallback={null}>
               <AccountName lang={lang} />
+            </Suspense>
+            <Suspense fallback={null}>
+              <NotificationBell lang={lang} locale={htmlLang[lang]} t={dict.notifications} />
             </Suspense>
             <AdminLangSwitch lang={lang} path="/cabinet" label={dict.nav.langLabel} />
             <form action={logoutAction.bind(null, lang)}>

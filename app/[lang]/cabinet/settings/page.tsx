@@ -5,7 +5,10 @@ import { buttonClass, Card, Field, inputClass, PanelSkeleton } from "@/component
 import { CheckIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { getAccountSettings, listActiveSessions } from "@/lib/cabinet";
+import { NotificationSettings } from "@/components/cabinet/notification-settings";
 import { describeDevice } from "@/lib/device";
+import { vapidPublicKey } from "@/lib/notifications/dispatch";
+import { notificationPrefs } from "@/lib/notifications/inbox";
 import { hasLocale, htmlLang, languageNames, locales, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { changePasswordAction, endAllSessionsAction, endSessionAction, setLanguageAction } from "../actions";
@@ -21,10 +24,10 @@ function Verified({ label }: { label: string }) {
   );
 }
 
-async function Settings({ lang, t }: { lang: Locale; t: Texts }) {
+async function Settings({ lang, t, tn }: { lang: Locale; t: Texts; tn: Dictionary["notifications"]["settings"] }) {
   const user = await requireUser(lang);
   const now = new Date();
-  const [account, sessions] = await Promise.all([getAccountSettings(user.id), listActiveSessions(user.id, now)]);
+  const [account, sessions, prefs] = await Promise.all([getAccountSettings(user.id), listActiveSessions(user.id, now), notificationPrefs(user.id)]);
   const dateTime = new Intl.DateTimeFormat(htmlLang[lang], { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bishkek" });
   const date = new Intl.DateTimeFormat(htmlLang[lang], { dateStyle: "long", timeZone: "Asia/Bishkek" });
   // Вали, вошедший по ссылке: ни почты, ни телефона, ни пароля
@@ -104,6 +107,11 @@ async function Settings({ lang, t }: { lang: Locale; t: Texts }) {
         )}
       </div>
 
+      <Card title={tn.title}>
+        <p className="mb-4 text-sm text-muted">{tn.text}</p>
+        <NotificationSettings initial={prefs} vapidKey={vapidPublicKey()} t={tn} />
+      </Card>
+
       <Card
         title={t.sessions}
         actions={
@@ -151,7 +159,7 @@ export default async function CabinetSettingsPage({ params }: PageProps<"/[lang]
   const dict = await getDictionary(lang);
   return (
     <Suspense fallback={<PanelSkeleton />}>
-      <Settings lang={lang} t={dict.cabinet.settings} />
+      <Settings lang={lang} t={dict.cabinet.settings} tn={dict.notifications.settings} />
     </Suspense>
   );
 }

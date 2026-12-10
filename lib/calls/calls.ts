@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { CallEndReason, VideoCallStatus } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSettingNumber } from "@/lib/settings";
+import { notify } from "@/lib/notifications/notify";
 import { callPrice, captureCallHold, EARLY_DROP_REFUND_SECONDS, holdForCall, refundCall, releaseCallHold } from "@/lib/wallet/wallet";
 import { closeRoom, createRoom, joinToken, livekitConfigured, livekitUrl, roomIdentities } from "./livekit";
 
@@ -144,6 +145,8 @@ export async function startCall(userId: string, chatId: string): Promise<{ ok: t
     await closeRoom(roomName);
     return { ok: false, error: "balance" };
   }
+  // Push «звонит по видео» — если вкладка с сайтом закрыта или свёрнута
+  await notify(prisma, otherId, "call_incoming", { callId, fromUserId: userId }, { read: true }).catch(() => {});
   return { ok: true, callId };
 }
 
@@ -255,7 +258,7 @@ async function connectCall(callId: string, a: string, b: string, date: Date): Pr
 /** Завершить звонок: статус, длительность, комната закрыта, отметка в переписке. */
 async function endCall(callId: string, status: VideoCallStatus, reason: CallEndReason, endedById?: string) {
   const now = new Date();
-  const call = await prisma.videoCall.findUnique({ where: { id: callId }, select: { connectedAt: true, lastFullAt: true, roomName: true, matchId: true, initiatorUserId: true } });
+  const call = await prisma.videoCall.findUnique({ where: { id: callId }, select: { connectedAt: true, lastFullAt: true, roomName: true, matchId: true, initiatorUserId: true, receiverUserId: true } });
   if (!call) return;
   const L = await limits();
   const duration = call.connectedAt ? Math.min(L.duration, Math.max(0, Math.round((now.getTime() - call.connectedAt.getTime()) / 1000))) : null;
@@ -275,6 +278,7 @@ async function endCall(callId: string, status: VideoCallStatus, reason: CallEndR
   }
   // Служебная отметка в переписке: «Видеозвонок · 3:12» / «Пропущенный звонок»
   const chat = await prisma.chat.findUnique({ where: { matchId: call.matchId }, select: { id: true } });
+  if (status === "missed") await notify(prisma, call.receiverUserId, "call_missed", { chatId: chat?.id ?? null, fromUserId: call.initiatorUserId }).catch(() => {});
   if (chat) {
     await prisma.$transaction(async (tx) => {
       const [{ seq }] = await tx.$queryRaw<{ seq: bigint }[]>`UPDATE chats SET last_sequence_number = last_sequence_number + 1, last_message_at = now() WHERE id = ${chat.id}::uuid RETURNING last_sequence_number AS seq`;

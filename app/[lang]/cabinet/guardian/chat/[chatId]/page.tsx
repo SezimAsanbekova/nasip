@@ -83,7 +83,7 @@ async function WaliChat({ params }: { params: Promise<{ lang: string; chatId: st
             const ward = m.senderUserId === wardId;
             return (
               <div key={m.id} className={`flex ${ward ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[80%] rounded-3xl px-4 py-2.5 text-[0.95rem] leading-snug break-words whitespace-pre-wrap shadow-sm ${ward ? "rounded-br-lg bg-rose-btn text-white" : "rounded-bl-lg bg-white text-navy ring-1 ring-line"}`}>
+                <div className={`max-w-[80%] rounded-3xl px-4 py-2.5 text-[0.95rem] leading-snug [overflow-wrap:anywhere] whitespace-pre-wrap shadow-sm ${ward ? "rounded-br-lg bg-rose-btn text-white" : "rounded-bl-lg bg-white text-navy ring-1 ring-line"}`}>
                   <span className={`mb-0.5 block text-[0.65rem] font-bold ${ward ? "text-white/80" : "text-muted"}`}>{name(m.senderUserId)}</span>
                   {m.body}
                   <span className={`mt-1 block text-right text-[0.65rem] ${ward ? "text-white/75" : "text-muted"}`}>{time.format(m.createdAt)}</span>

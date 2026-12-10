@@ -23,6 +23,8 @@ export type EmailContent = {
   code?: string;
   /** Мелкий текст после кода: срок действия, «если это были не вы» */
   note?: string;
+  /** Кнопка-ссылка (уведомления: «Открыть симпатии» и т.п.) */
+  button?: { label: string; href: string };
   footer: { tagline: string; auto: string };
 };
 
@@ -34,7 +36,7 @@ const escape = (value: string) =>
 
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
-export function renderEmail({ lang, title, intro, code, note, footer }: EmailContent) {
+export function renderEmail({ lang, title, intro, code, note, button, footer }: EmailContent) {
   const paragraphs = intro
     .map((p) => `<p style="margin:0 0 14px;font-size:16px;line-height:1.6;color:#4a4463;">${escape(p)}</p>`)
     .join("");
@@ -44,6 +46,11 @@ export function renderEmail({ lang, title, intro, code, note, footer }: EmailCon
           <span style="font-family:'SF Mono',Menlo,Consolas,monospace;font-size:38px;font-weight:700;letter-spacing:10px;color:#d9558b;">${escape(code)}</span>
         </td></tr>
       </table>`
+    : "";
+  const buttonBlock = button
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 22px;"><tr><td style="background:#ec6a9c;border-radius:999px;">
+        <a href="${escape(button.href)}" style="display:inline-block;padding:13px 26px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">${escape(button.label)}</a>
+      </td></tr></table>`
     : "";
   const noteBlock = note ? `<p style="margin:0;font-size:13px;line-height:1.6;color:#6b6480;">${escape(note)}</p>` : "";
 
@@ -70,6 +77,7 @@ export function renderEmail({ lang, title, intro, code, note, footer }: EmailCon
         <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;font-weight:700;color:#1f1b3d;">${escape(title)}</h1>
         ${paragraphs}
         ${codeBlock}
+        ${buttonBlock}
         ${noteBlock}
       </td></tr>
       <tr><td align="center" style="padding:22px 12px 0;">

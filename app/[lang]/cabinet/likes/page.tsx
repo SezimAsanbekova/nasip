@@ -180,7 +180,7 @@ function LikeCard({ it, tab, lang, t, verified }: { it: LikeItem; tab: LikesTab;
 
           {it.message ? (
             <p className="rounded-2xl bg-blush px-3 py-2 text-sm leading-snug break-words text-navy/85">
-              <span className="line-clamp-3">«{it.message}»</span>
+              <span className="line-clamp-3 [overflow-wrap:anywhere]">«{it.message}»</span>
             </p>
           ) : null}
           {it.state ? <span className={`self-start rounded-full px-2.5 py-1 text-[0.7rem] font-bold ${STATE_STYLE[it.state]}`}>{t.states[it.state]}</span> : null}

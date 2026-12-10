@@ -161,7 +161,7 @@ export async function ProfileView({ lang, dict, c, blurred, photoBase, match, ac
     : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [overflow-wrap:anywhere]">
       {/* ---------- Главный блок: фото + кто это + действия ---------- */}
       <section className="overflow-hidden rounded-[2rem] bg-white shadow-[0_24px_60px_-30px_rgb(var(--shadow-tint)/0.55)] ring-1 ring-line">
         <div className="grid lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">

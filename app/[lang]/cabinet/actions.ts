@@ -13,6 +13,7 @@ import { withoutBrand } from "@/lib/email/template";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { deliverMessage } from "@/lib/messaging";
 import { prisma } from "@/lib/prisma";
+import { notify } from "@/lib/notifications/notify";
 
 const localeOf = (lang: string): Locale => (hasLocale(lang) ? lang : "ru");
 
@@ -51,6 +52,7 @@ export async function changePasswordAction(lang: string, _prev: FormState, fd: F
     prisma.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt: now } }),
     prisma.userSession.updateMany({ where: { userId: user.id, revokedAt: null, id: { not: user.sessionId } }, data: { revokedAt: now, revokeReason: "password_change" } }),
   ]);
+  await notify(prisma, user.id, "password_changed").catch(() => {});
 
   const dict = await getDictionary(locale);
   const t = dict.cabinet.settings.message;
