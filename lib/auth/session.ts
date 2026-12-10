@@ -88,7 +88,9 @@ export async function refreshAccessToken(refreshToken: string | undefined) {
   const role = await resolveAuthRole(session.userId);
   // Заблокированный пользователь остаётся в кабинете (ТЗ 3.11); сотрудник — только с активным аккаунтом
   const blocked = session.user.status === "suspended" || session.user.status === "banned";
-  if (session.user.status !== "active" && !(blocked && role === "user")) return null;
+  // Запросивший удаление тоже входит — чтобы отменить его в течение 30 дней
+  const deletionPending = session.user.status === "deletion_pending";
+  if (session.user.status !== "active" && !((blocked || deletionPending) && role === "user")) return null;
   const now = new Date();
   // Продление токена (раз в 15 минут, пока человек на сайте) — это и есть «был(а) в сети»
   await prisma.$transaction([

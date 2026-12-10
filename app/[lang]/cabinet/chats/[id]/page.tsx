@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
+import { BlockButton } from "@/components/cabinet/block-button";
 import { CallButton } from "@/components/cabinet/call-button";
 import { ChatMenu } from "@/components/cabinet/chat-menu";
 import { ChatWindow } from "@/components/cabinet/chat-window";
@@ -73,10 +74,19 @@ async function Conversation({ params }: { params: Promise<{ lang: string; id: st
             </span>
           </Link>
           {!chat.closed ? <CallButton lang={lang} chatId={chat.id} rulesAccepted={rulesAccepted} disabled={!chat.canWrite} price={som(price)} t={dict.calls} /> : null}
-          {!chat.closed ? <ChatMenu lang={lang} chatId={chat.id} profileId={chat.other.profileId} name={chat.other.firstName} t={t} candidates={dict.candidates} wallpaper={chat.wallpaper} canWrite={chat.canWrite} /> : null}
+          {!chat.closed ? <ChatMenu lang={lang} chatId={chat.id} profileId={chat.other.profileId} otherUserId={chat.other.userId} name={chat.other.firstName} t={t} candidates={dict.candidates} blockTexts={dict.block} blockedByMe={chat.blockedByMe} wallpaper={chat.wallpaper} canWrite={chat.canWrite} /> : null}
         </header>
 
         {chat.closed ? <p className="bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">{t.closedNote}</p> : null}
+        {/* Личная блокировка: кто заблокировал — видит, кого и может снять; второму — просто «недоступно» */}
+        {!chat.closed && chat.blockedByMe ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-rose-soft/70 px-4 py-2 text-center text-xs font-medium text-rose-dark">
+            {dict.block.byMe.replace("{name}", chat.other.firstName)}
+            <BlockButton userId={chat.other.userId} name={chat.other.firstName} blocked t={dict.block} variant="link" />
+          </div>
+        ) : !chat.closed && chat.blockedByOther ? (
+          <p className="bg-blush px-4 py-2 text-center text-xs font-medium text-navy/70">{dict.block.byOther}</p>
+        ) : null}
         {/* Вали (ТЗ 3.10): плашка видна обоим; «одобрение вали» — чат закрыт до его согласия */}
         {chat.waitingWali ? (
           <div className="bg-amber-50 px-4 py-2.5 text-center text-amber-900">

@@ -19,6 +19,8 @@ export type UserIdentity = {
   genderId: number | null;
   /** Аккаунт заблокирован: кабинет показывает только статус блокировки и апелляцию */
   blocked: boolean;
+  /** Запрошено удаление (30 дней на отмену): кабинет показывает только «Отменить удаление» */
+  deletionPending: boolean;
 };
 
 /** Токен + живая сессия + активный аккаунт. null — если что-то не так. */
@@ -49,7 +51,8 @@ export const getUserIdentity = cache(async (): Promise<UserIdentity | null> => {
   // Срок блокировки вышел — снимаем сразу
   if (status === "suspended" && (await releaseIfExpired(auth.userId))) status = "active";
   const blocked = status === "suspended" || status === "banned";
-  if (status !== "active" && !blocked) return null;
+  const deletionPending = status === "deletion_pending";
+  if (status !== "active" && !blocked && !deletionPending) return null;
 
   return {
     id: auth.userId,
@@ -61,6 +64,7 @@ export const getUserIdentity = cache(async (): Promise<UserIdentity | null> => {
     firstName: session.user.profile?.firstName ?? session.user.waliName ?? null,
     genderId: session.user.profile?.genderId ?? null,
     blocked,
+    deletionPending,
   };
 });
 
@@ -77,5 +81,5 @@ export const requireUser = cache(async (lang: Locale): Promise<UserIdentity> => 
 /** Для действий, которые во время блокировки запрещены (анкета, фото, знакомства). */
 export async function getActiveUser(): Promise<UserIdentity | null> {
   const user = await getUserIdentity();
-  return user && !user.blocked ? user : null;
+  return user && !user.blocked && !user.deletionPending ? user : null;
 }

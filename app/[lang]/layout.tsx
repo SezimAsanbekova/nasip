@@ -6,6 +6,7 @@ import { hasLocale, htmlLang, locales, ogLocale } from "@/lib/i18n/config";
 import "../globals.css";
 import { PALETTE_SCRIPT } from "@/components/landing/palette-choice";
 import { InlineScript } from "@/components/inline-script";
+import { Pwa } from "@/components/pwa";
 
 // cyrillic-ext обязателен: в нём кыргызские ң, ө, ү
 const manrope = Manrope({
@@ -35,6 +36,10 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
 
   return {
     metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+    applicationName: "Nasip",
+    // Установка на iPhone: «На экран „Домой“» — открывается без адресной строки
+    appleWebApp: { capable: true, title: "Nasip", statusBarStyle: "default" },
+    formatDetection: { telephone: false },
     title: dict.meta.title,
     description: dict.meta.description,
     alternates: {
@@ -60,6 +65,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
 export default async function LangLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
+  const dict = await getDictionary(lang);
 
   return (
     <html lang={htmlLang[lang]} className={`${manrope.variable} ${inter.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
@@ -67,6 +73,8 @@ export default async function LangLayout({ children, params }: LayoutProps<"/[la
         {/* Цвет оформления (голубой / розовый) — до отрисовки страницы, без вспышки другого цвета */}
         <InlineScript html={PALETTE_SCRIPT} />
         {children}
+        {/* Приложение (PWA): офлайн-главная, push; плашка «нет интернета» */}
+        <Pwa offlineText={dict.pwa.offline} />
       </body>
     </html>
   );

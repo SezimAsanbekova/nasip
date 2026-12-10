@@ -5,7 +5,11 @@ import { buttonClass, Card, Field, inputClass, PanelSkeleton } from "@/component
 import { CheckIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { getAccountSettings, listActiveSessions } from "@/lib/cabinet";
+import { BlockButton } from "@/components/cabinet/block-button";
+import { DeleteAccount } from "@/components/cabinet/deletion";
+import { InstallApp } from "@/components/cabinet/install-app";
 import { NotificationSettings } from "@/components/cabinet/notification-settings";
+import { listBlocked } from "@/lib/dating/blocks";
 import { describeDevice } from "@/lib/device";
 import { vapidPublicKey } from "@/lib/notifications/dispatch";
 import { notificationPrefs } from "@/lib/notifications/inbox";
@@ -24,10 +28,10 @@ function Verified({ label }: { label: string }) {
   );
 }
 
-async function Settings({ lang, t, tn }: { lang: Locale; t: Texts; tn: Dictionary["notifications"]["settings"] }) {
+async function Settings({ lang, t, tn, tb, td, tp }: { lang: Locale; t: Texts; tn: Dictionary["notifications"]["settings"]; tb: Dictionary["block"]; td: Dictionary["deletion"]; tp: Dictionary["pwa"]["install"] }) {
   const user = await requireUser(lang);
   const now = new Date();
-  const [account, sessions, prefs] = await Promise.all([getAccountSettings(user.id), listActiveSessions(user.id, now), notificationPrefs(user.id)]);
+  const [account, sessions, prefs, blocked] = await Promise.all([getAccountSettings(user.id), listActiveSessions(user.id, now), notificationPrefs(user.id), listBlocked(user.id)]);
   const dateTime = new Intl.DateTimeFormat(htmlLang[lang], { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bishkek" });
   const date = new Intl.DateTimeFormat(htmlLang[lang], { dateStyle: "long", timeZone: "Asia/Bishkek" });
   // Вали, вошедший по ссылке: ни почты, ни телефона, ни пароля
@@ -107,6 +111,10 @@ async function Settings({ lang, t, tn }: { lang: Locale; t: Texts; tn: Dictionar
         )}
       </div>
 
+      <Card title={tp.title}>
+        <InstallApp t={tp} />
+      </Card>
+
       <Card title={tn.title}>
         <p className="mb-4 text-sm text-muted">{tn.text}</p>
         <NotificationSettings initial={prefs} vapidKey={vapidPublicKey()} t={tn} />
@@ -149,6 +157,37 @@ async function Settings({ lang, t, tn }: { lang: Locale; t: Texts; tn: Dictionar
           })}
         </ul>
       </Card>
+
+      <Card title={tb.listTitle}>
+        <p className="mb-4 text-sm text-muted">{tb.listText}</p>
+        {blocked.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{tb.listEmpty}</p>
+        ) : (
+          <ul className="divide-y divide-line/70">
+            {blocked.map((b) => (
+              <li key={b.userId} className="flex items-center gap-3 py-3">
+                <span className="h-10 w-10 shrink-0 overflow-hidden rounded-xl bg-blush">
+                  {b.photoId ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- приватное фото с проверкой прав
+                    <img src={`/api/photos/${b.photoId}`} alt="" className="h-full w-full object-cover blur-sm" />
+                  ) : (
+                    <span className="flex h-full w-full items-center justify-center font-display font-bold text-rose">{b.name.slice(0, 1)}</span>
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold text-navy">{b.name}</span>
+                  <span className="block text-xs text-muted">{[b.city, tb.since.replace("{date}", date.format(b.since))].filter(Boolean).join(" · ")}</span>
+                </span>
+                <BlockButton userId={b.userId} name={b.name} blocked t={tb} variant="button" />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card title={td.title}>
+        <DeleteAccount lang={lang} t={td} />
+      </Card>
     </div>
   );
 }
@@ -159,7 +198,7 @@ export default async function CabinetSettingsPage({ params }: PageProps<"/[lang]
   const dict = await getDictionary(lang);
   return (
     <Suspense fallback={<PanelSkeleton />}>
-      <Settings lang={lang} t={dict.cabinet.settings} tn={dict.notifications.settings} />
+      <Settings lang={lang} t={dict.cabinet.settings} tn={dict.notifications.settings} tb={dict.block} td={dict.deletion} tp={dict.pwa.install} />
     </Suspense>
   );
 }

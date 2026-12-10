@@ -359,6 +359,15 @@ export async function refreshCall(callId: string) {
   if (now - started > (L.wait + extra) * 1000) return endCall(call.id, "failed", "network_error");
 }
 
+/** Личная блокировка или удаление аккаунта: идущие звонки между ними сразу завершаются. */
+export async function endCallsBetween(a: string, b?: string) {
+  const calls = await prisma.videoCall.findMany({
+    where: { status: { in: ACTIVE }, OR: b ? [{ initiatorUserId: a, receiverUserId: b }, { initiatorUserId: b, receiverUserId: a }] : [{ initiatorUserId: a }, { receiverUserId: a }] },
+    select: { id: true, connectedAt: true },
+  });
+  for (const c of calls) await endCall(c.id, c.connectedAt ? "completed" : "cancelled", "moderation");
+}
+
 /** Состояние звонка для экрана звонка. */
 export async function callState(userId: string, callId: string) {
   await refreshCall(callId);

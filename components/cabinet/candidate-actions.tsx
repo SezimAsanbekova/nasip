@@ -83,7 +83,7 @@ function Modal({ title, text, children, onClose }: { title: string; text?: strin
 type Status = { sent: { status: string } | null; incoming: { message: string | null } | null; matched: boolean };
 
 /** Панель действий на странице анкеты кандидата. */
-export function CandidateActions({ profileId, name, status, favorite, hidden, t, lang = "ru" }: { profileId: string; name: string; status: Status; favorite: boolean; hidden: boolean; t: Texts; lang?: string }) {
+export function CandidateActions({ profileId, name, status, favorite, hidden, t, lang = "ru", extra }: { profileId: string; name: string; status: Status; favorite: boolean; hidden: boolean; t: Texts; lang?: string; extra?: React.ReactNode }) {
   const [modal, setModal] = useState<"interest" | "report" | "hide" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -142,10 +142,13 @@ export function CandidateActions({ profileId, name, status, favorite, hidden, t,
           </button>
         )}
       </div>
-      <button type="button" onClick={() => setModal("report")} className="mx-auto flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-muted transition-colors hover:text-rose-dark">
-        <FlagIcon className="h-3.5 w-3.5" strokeWidth={2} />
-        {t.actions.report}
-      </button>
+      <div className="flex flex-wrap items-center justify-center">
+        <button type="button" onClick={() => setModal("report")} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-muted transition-colors hover:text-rose-dark">
+          <FlagIcon className="h-3.5 w-3.5" strokeWidth={2} />
+          {t.actions.report}
+        </button>
+        {extra}
+      </div>
 
       {modal === "interest" ? (
         <InterestModal

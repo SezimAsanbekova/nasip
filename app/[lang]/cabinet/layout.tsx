@@ -13,6 +13,8 @@ import { CabinetNav } from "@/components/cabinet/nav";
 import { LogoMark } from "@/components/landing/header";
 import { PaletteSync } from "@/components/landing/palette-choice";
 import { CallWatcher } from "@/components/cabinet/call-watcher";
+import { DeletionPending } from "@/components/cabinet/deletion";
+import { pendingDeletion } from "@/lib/account/deletion";
 import { NotificationBell } from "@/components/cabinet/notification-bell";
 import { LogoutIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
@@ -54,8 +56,18 @@ async function NavWithBadges({ lang, t }: { lang: Locale; t: Dictionary["cabinet
   return <CabinetNav lang={lang} t={t.nav} badges={{ likes: incoming, chats: unread }} />;
 }
 
-async function BlockGate({ lang, t, children }: { lang: Locale; t: Dictionary["cabinet"]; children: ReactNode }) {
+async function BlockGate({ lang, t, deletion, children }: { lang: Locale; t: Dictionary["cabinet"]; deletion: Dictionary["deletion"]; children: ReactNode }) {
   const user = await requireUser(lang);
+  // Запрошено удаление (ТЗ 5.2): вместо кабинета — «Отменить удаление»
+  if (user.deletionPending) {
+    const req = await pendingDeletion(user.id);
+    const df = new Intl.DateTimeFormat(htmlLang[lang], { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Bishkek" });
+    return (
+      <main className="px-4 py-8 sm:px-8 lg:py-12">
+        <DeletionPending requested={req ? df.format(req.requestedAt) : ""} date={req ? df.format(req.scheduledAt) : ""} t={deletion} />
+      </main>
+    );
+  }
   if (!user.blocked) return children;
   const { ban, appeal } = await getBlockState(user.id);
   return (
@@ -101,7 +113,7 @@ export default async function CabinetLayout({ children, params }: LayoutProps<"/
       </header>
 
       <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-8 sm:px-8"><PanelSkeleton /></div>}>
-        <BlockGate lang={lang} t={t}>
+        <BlockGate lang={lang} t={t} deletion={dict.deletion}>
           <div className="mx-auto max-w-6xl gap-8 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[14rem_1fr] lg:py-8">
             <aside className="mb-6 lg:sticky lg:top-24 lg:mb-0 lg:self-start">
               <Suspense fallback={<CabinetNav lang={lang} t={t.nav} />}>

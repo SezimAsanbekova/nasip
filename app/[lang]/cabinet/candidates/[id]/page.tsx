@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
+import { BlockButton } from "@/components/cabinet/block-button";
 import { CandidateActions } from "@/components/cabinet/candidate-actions";
 import { ProfileView } from "@/components/cabinet/profile-view";
 import { requireUser } from "@/lib/auth/user";
@@ -60,7 +61,18 @@ async function Candidate({ lang, dict, params }: { lang: Locale; dict: Dictionar
       c={c}
       blurred={c.genderId === 2 && !c.matched}
       match={{ value: c.match, fitsMe: c.fitsMe, fitsThem: c.fitsThem }}
-      actions={<CandidateActions profileId={c.id} name={c.firstName} status={{ sent: c.sent, incoming: c.incoming, matched: c.matched }} favorite={c.favorite} hidden={c.hidden} t={t} lang={lang} />}
+      actions={
+        <CandidateActions
+          profileId={c.id}
+          name={c.firstName}
+          status={{ sent: c.sent, incoming: c.incoming, matched: c.matched }}
+          favorite={c.favorite}
+          hidden={c.hidden}
+          t={t}
+          lang={lang}
+          extra={<BlockButton userId={c.userId} name={c.firstName} blocked={false} t={dict.block} after={`/${lang}/cabinet/candidates`} />}
+        />
+      }
     />
   );
 }

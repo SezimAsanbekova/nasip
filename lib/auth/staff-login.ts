@@ -157,6 +157,10 @@ async function submitCredentials(audience: LoginAudience, lang: Locale, formData
     if ((await resolveAuthRole(user.id)) === "user") await completeLogin(audience, user.id, "user", lang, meta, "password");
     return { ...(await blockedState(user.id, lang)), email: login };
   }
+  // Запрошено удаление аккаунта: входит в кабинет, где можно отменить удаление (ТЗ 5.2)
+  if (audience === "site" && user && passwordOk && user.status === "deletion_pending" && (await resolveAuthRole(user.id)) === "user") {
+    await completeLogin(audience, user.id, "user", lang, meta, "password");
+  }
   // Пароль верный, но телефон/e-mail так и не подтвердили — регистрацию нужно завершить заново
   if (audience === "site" && user && passwordOk && user.status === "pending_verification") {
     return { step: "credentials", error: "not_verified", email: login };

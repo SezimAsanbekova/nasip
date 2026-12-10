@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { blockAction, unblockAction } from "@/app/[lang]/cabinet/block-actions";
 import { closeChatAction } from "@/app/[lang]/cabinet/chats/actions";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
@@ -9,12 +11,14 @@ import { isWallpaper } from "@/lib/chat/wallpapers";
 import { ReportButton } from "./candidate-actions";
 import { WALLPAPER_EVENT, WallpaperPicker } from "./wallpaper-picker";
 
-/** Меню «⋯» в шапке чата: пожаловаться, завершить знакомство. */
-export function ChatMenu({ lang, chatId, profileId, name, t, candidates, wallpaper, canWrite }: { lang: string; chatId: string; profileId: string; name: string; t: Dictionary["chat"]; candidates: Dictionary["candidates"]; wallpaper: string | null; canWrite: boolean }) {
+/** Меню «⋯» в шапке чата: фон, пожаловаться, заблокировать, завершить знакомство. */
+export function ChatMenu({ lang, chatId, profileId, otherUserId, name, t, candidates, blockTexts, blockedByMe, wallpaper, canWrite }: { lang: string; chatId: string; profileId: string; otherUserId: string; name: string; t: Dictionary["chat"]; candidates: Dictionary["candidates"]; blockTexts: Dictionary["block"]; blockedByMe: boolean; wallpaper: string | null; canWrite: boolean }) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [report, setReport] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [block, setBlock] = useState(false);
+  const router = useRouter();
   const [currentWallpaper, setCurrentWallpaper] = useState(isWallpaper(wallpaper) ? wallpaper : "default");
   const ref = useRef<HTMLDivElement>(null);
 
@@ -60,6 +64,17 @@ export function ChatMenu({ lang, chatId, profileId, name, t, candidates, wallpap
             }} className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-navy hover:bg-blush">
             {t.report}
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              if (blockedByMe) void unblockAction(otherUserId).then(() => router.refresh());
+              else setBlock(true);
+            }}
+            className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-rose-dark hover:bg-rose-soft"
+          >
+            {blockedByMe ? blockTexts.unblock : blockTexts.block}
+          </button>
           <button type="button" onClick={() => {
               setOpen(false);
               setConfirm(true);
@@ -99,6 +114,24 @@ export function ChatMenu({ lang, chatId, profileId, name, t, candidates, wallpap
         />,
         document.body,
       ) : null}
+      {block
+        ? createPortal(
+            <ConfirmDialog
+              title={blockTexts.title.replace("{name}", name)}
+              text={blockTexts.text}
+              confirmLabel={blockTexts.block}
+              cancelLabel={blockTexts.cancel}
+              danger
+              icon="alert"
+              onCancel={() => setBlock(false)}
+              onConfirm={() => {
+                setBlock(false);
+                void blockAction(otherUserId).then(() => router.refresh());
+              }}
+            />,
+            document.body,
+          )
+        : null}
       {report ? createPortal(<ReportButton profileId={profileId} name={name} t={candidates} startOpen onClose={() => setReport(false)} />, document.body) : null}
     </div>
   );

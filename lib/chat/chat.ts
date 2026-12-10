@@ -98,7 +98,8 @@ export async function getChat(userId: string, chatId: string) {
   const otherUserId = chat.match.userOneId === userId ? chat.match.userTwoId : chat.match.userOneId;
   const other = await prisma.profile.findUnique({ where: { userId: otherUserId }, select: OTHER_SELECT });
   if (!other) return null;
-  const blocked = await prisma.userBlock.count({ where: { OR: [{ blockerUserId: userId, blockedUserId: otherUserId }, { blockerUserId: otherUserId, blockedUserId: userId }] } });
+  const blockRows = await prisma.userBlock.findMany({ where: { OR: [{ blockerUserId: userId, blockedUserId: otherUserId }, { blockerUserId: otherUserId, blockedUserId: userId }] }, select: { blockerUserId: true } });
+  const blocked = blockRows.length;
   return {
     id: chat.id,
     /** Чат ждёт одобрения вали */
@@ -108,6 +109,9 @@ export async function getChat(userId: string, chatId: string) {
     /** Писать можно: чат открыт, пара активна, никто никого не заблокировал, собеседник не заблокирован модерацией */
     canWrite: chat.status === "open" && chat.match.status === "active" && !blocked && other.user.status === "active",
     closed: chat.status === "closed" || chat.match.status !== "active",
+    /** Личная блокировка (ТЗ 3.13): я заблокировал(а) / меня заблокировали */
+    blockedByMe: blockRows.some((b) => b.blockerUserId === userId),
+    blockedByOther: blockRows.some((b) => b.blockerUserId === otherUserId),
     other: {
       profileId: other.id,
       userId: other.userId,
