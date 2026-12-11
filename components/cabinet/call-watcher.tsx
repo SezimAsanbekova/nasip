@@ -144,7 +144,7 @@ export function CallWatcher({ lang, t }: { lang: string; t: Texts }) {
       ) : null}
 
       {!onCallPage && (calls.active || calls.ward.some((w) => !w.joined)) ? (
-        <div className="fixed inset-x-3 bottom-4 z-[55] mx-auto flex max-w-md flex-col gap-2">
+        <div className="fixed inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[55] lg:bottom-4 mx-auto flex max-w-md flex-col gap-2">
           {calls.active ? (
             <Banner href={`/${lang}/cabinet/calls/${calls.active.id}`} text={t.returnToCall.replace("{name}", calls.active.name)} button={t.returnButton} />
           ) : null}

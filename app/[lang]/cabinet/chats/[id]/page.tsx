@@ -15,6 +15,9 @@ import { getChat, listMessages, markRead } from "@/lib/chat/chat";
 import { hasLocale, htmlLang } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 
+/** Плашки над перепиской — в одном спокойном стиле с шапкой чата */
+const notice = "border-b border-line bg-white/95 px-4 py-1.5 text-center text-xs font-medium text-navy/60";
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/cabinet/chats/[id]">): Promise<Metadata> {
@@ -47,14 +50,21 @@ async function Conversation({ params }: { params: Promise<{ lang: string; id: st
 
   return (
     <div className="space-y-3">
-      <Link href={`/${lang}/cabinet/chats`} className="inline-flex text-sm font-semibold text-rose hover:text-rose-dark">
+      <Link href={`/${lang}/cabinet/chats`} className="hidden text-sm font-semibold text-rose hover:text-rose-dark lg:inline-flex">
         ← {t.back}
       </Link>
-      <section className="flex h-[calc(100dvh-20rem)] min-h-[26rem] flex-col sm:h-[calc(100dvh-13rem)] sm:min-h-[28rem] overflow-hidden rounded-[1.75rem] bg-[linear-gradient(180deg,var(--color-cream),var(--color-blush))] ring-1 ring-line lg:h-[calc(100dvh-10rem)]">
+      {/* Телефон: чат на весь экран поверх шапки и вкладок, как в WhatsApp. Компьютер: карточка в кабинете */}
+      <section className="fixed inset-0 z-[52] flex h-dvh flex-col overflow-hidden bg-[linear-gradient(180deg,var(--color-cream),var(--color-blush))] lg:static lg:z-auto lg:h-[calc(100dvh-10rem)] lg:min-h-[24rem] lg:rounded-[1.75rem] lg:ring-1 lg:ring-line">
         {/* Шапка: собеседник */}
-        <header className="flex items-center gap-3 border-b border-line bg-white/90 px-4 py-3 backdrop-blur sm:px-5">
+        <header className="relative z-20 flex items-center gap-2 border-b border-line bg-white/95 px-2 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 backdrop-blur sm:px-4 lg:gap-3 lg:px-5 lg:py-3">
+          {/* Назад к списку — только на телефоне (на компьютере ссылка над чатом) */}
+          <Link href={`/${lang}/cabinet/chats`} aria-label={t.back} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-navy transition-colors hover:bg-blush hover:text-rose lg:hidden">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.3} strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </Link>
           <Link href={`/${lang}/cabinet/candidates/${chat.other.profileId}`} className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-blush">
+            <span className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-blush lg:h-11 lg:w-11 lg:rounded-2xl">
               {chat.other.photoId ? (
                 // eslint-disable-next-line @next/next/no-img-element -- приватное фото с проверкой прав
                 <img src={`/api/photos/${chat.other.photoId}`} alt="" className="h-full w-full object-cover" draggable={false} />
@@ -77,24 +87,30 @@ async function Conversation({ params }: { params: Promise<{ lang: string; id: st
           {!chat.closed ? <ChatMenu lang={lang} chatId={chat.id} profileId={chat.other.profileId} otherUserId={chat.other.userId} name={chat.other.firstName} t={t} candidates={dict.candidates} blockTexts={dict.block} blockedByMe={chat.blockedByMe} wallpaper={chat.wallpaper} canWrite={chat.canWrite} /> : null}
         </header>
 
-        {chat.closed ? <p className="bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900">{t.closedNote}</p> : null}
+        {chat.closed ? <p className={notice}>{t.closedNote}</p> : null}
         {/* Личная блокировка: кто заблокировал — видит, кого и может снять; второму — просто «недоступно» */}
         {!chat.closed && chat.blockedByMe ? (
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-rose-soft/70 px-4 py-2 text-center text-xs font-medium text-rose-dark">
+          <div className={`${notice} flex flex-wrap items-center justify-center gap-x-3 gap-y-1`}>
             {dict.block.byMe.replace("{name}", chat.other.firstName)}
             <BlockButton userId={chat.other.userId} name={chat.other.firstName} blocked t={dict.block} variant="link" />
           </div>
         ) : !chat.closed && chat.blockedByOther ? (
-          <p className="bg-blush px-4 py-2 text-center text-xs font-medium text-navy/70">{dict.block.byOther}</p>
+          <p className={notice}>{dict.block.byOther}</p>
         ) : null}
         {/* Вали (ТЗ 3.10): плашка видна обоим; «одобрение вали» — чат закрыт до его согласия */}
         {chat.waitingWali ? (
-          <div className="bg-amber-50 px-4 py-2.5 text-center text-amber-900">
-            <p className="text-sm font-semibold">🛡 {dict.wali.chat.waiting}</p>
-            <p className="text-xs">{dict.wali.chat.waitingText}</p>
+          <div className={notice}>
+            <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-navy">
+              <ShieldCheckIcon className="h-4 w-4 text-rose" strokeWidth={2.2} />
+              {dict.wali.chat.waiting}
+            </p>
+            <p>{dict.wali.chat.waitingText}</p>
           </div>
         ) : chat.waliPresent && !chat.closed ? (
-          <p className="bg-emerald-50 px-4 py-1.5 text-center text-xs font-semibold text-emerald-800">🛡 {dict.wali.chat.present}</p>
+          <p className={`${notice} flex items-center justify-center gap-1.5`}>
+            <ShieldCheckIcon className="h-3.5 w-3.5 text-rose" strokeWidth={2.2} />
+            {dict.wali.chat.present}
+          </p>
         ) : null}
 
         <ChatWindow chatId={chat.id} initial={messages} initialOtherRead={chat.otherReadSequence} canWrite={chat.canWrite} wallpaper={chat.wallpaper} otherName={chat.other.firstName} locale={htmlLang[lang]} t={t} callEvents={dict.calls.chatEvent} />

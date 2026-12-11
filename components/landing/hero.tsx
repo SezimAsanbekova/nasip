@@ -3,9 +3,10 @@ import { Fragment, type ReactNode } from "react";
 import type { Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { primaryButton } from "./header";
+import { FeatureTile } from "./feature-tile";
 import { HeroStage } from "./hero-stage";
-import { HousesIllustration } from "./houses-illustration";
-import { ArrowRightIcon, CrescentIcon, HeartIcon, LockIcon, PlayIcon } from "./icons";
+import { HOUSES_CLOSE_UP, HousesIllustration } from "./houses-illustration";
+import { ArrowRightIcon, HeartIcon, PlayIcon } from "./icons";
 import { animationDelay, parallax } from "./motion";
 import { FloatingHearts } from "./ornaments";
 
@@ -14,7 +15,7 @@ export function CtaButton({ href, children, className = "" }: { href: string; ch
   return (
     <Link
       href={href}
-      className={`group relative inline-flex items-center gap-3 overflow-hidden rounded-full px-9 py-4 text-lg font-bold ${primaryButton} ${className}`}
+      className={`group relative inline-flex items-center gap-3 overflow-hidden rounded-full px-9 py-[1.05rem] text-[1.05rem] font-bold sm:px-9 sm:py-4 sm:text-lg ${primaryButton} ${className}`}
     >
       <span className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-shine bg-linear-to-r from-transparent via-white/50 to-transparent" />
       <span className="relative">{children}</span>
@@ -31,8 +32,6 @@ const PETALS = [
   { left: "96%", delay: 3800, size: 9 },
 ];
 
-const FEATURE_ICONS = [CrescentIcon, LockIcon, HeartIcon];
-
 export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] }) {
   return (
     <section className="px-3 pb-4 sm:px-5">
@@ -47,7 +46,7 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
           style={{ maskImage: "linear-gradient(to right, transparent 0%, #000 22%)", WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 22%)" }}
         >
           <div className="h-full w-full" style={parallax(0.35)}>
-            <HousesIllustration className="h-full w-full" idPrefix="hero-desktop" />
+            <HousesIllustration className="h-full w-full" idPrefix="hero-desktop" phrases={dict.doorPhrases} />
           </div>
         </div>
 
@@ -64,9 +63,9 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
           ))}
         </div>
 
-        <div className="relative z-10 px-6 pt-12 sm:px-14 sm:pt-16 lg:pt-20">
+        <div className="relative z-10 px-5 pt-7 sm:px-14 sm:pt-16 lg:pt-20">
           <div className="lg:w-[52%]">
-            <h1 className="text-[2.5rem] leading-[1.1] font-extrabold tracking-tight text-balance text-navy sm:text-6xl lg:text-[4.1rem]">
+            <h1 className="text-[2rem] leading-[1.12] font-extrabold tracking-tight text-balance text-navy sm:text-6xl sm:leading-[1.1] lg:text-[4.1rem]">
               {dict.title.split(" ").map((word, i, all) => (
                 <Fragment key={i}>
                   <span className="inline-block animate-word-in" style={animationDelay(100 + i * 110)}>
@@ -82,16 +81,16 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
             </h1>
 
             <p
-              className="mt-6 max-w-lg animate-fade-up text-lg leading-relaxed font-medium text-navy/75 sm:text-xl"
+              className="mt-3 max-w-lg animate-fade-up text-base leading-relaxed font-medium text-navy/75 sm:mt-6 sm:text-xl"
               style={animationDelay(300)}
             >
               {dict.subtitle}
             </p>
 
-            <div className="mt-8 flex animate-fade-up flex-wrap items-center gap-6" style={animationDelay(500)}>
+            <div className="mt-6 flex animate-fade-up flex-wrap items-center gap-x-5 gap-y-6 sm:mt-8 sm:gap-6" style={animationDelay(500)}>
               <CtaButton href={`/${lang}/register`}>{dict.primaryCta}</CtaButton>
-              <a href="#how" className="group inline-flex items-center gap-3 font-bold text-navy">
-                <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-surface text-rose shadow-lg shadow-rose/15 transition-transform duration-300 group-hover:scale-110">
+              <a href="#how" className="group inline-flex items-center gap-2.5 text-sm font-bold text-navy sm:gap-3 sm:text-base">
+                <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-surface text-rose shadow-lg shadow-rose/15 transition-transform duration-300 group-hover:scale-110 sm:h-12 sm:w-12">
                   <span className="absolute inset-0 animate-pulse-ring rounded-full bg-rose/20" />
                   <PlayIcon className="relative ml-0.5 h-5 w-5" />
                 </span>
@@ -102,32 +101,23 @@ export function Hero({ lang, dict }: { lang: Locale; dict: Dictionary["hero"] })
 
           {/* Иллюстрация (мобильная) */}
           <div
-            className="-mx-6 mt-8 h-[330px] sm:-mx-14 sm:h-[420px] lg:hidden"
-            style={{ maskImage: "linear-gradient(to bottom, transparent 0%, #000 18%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, #000 18%)" }}
+            className="-mx-5 mt-2 h-[280px] sm:-mx-14 sm:mt-8 sm:h-[420px] lg:hidden"
+            style={{ maskImage: "linear-gradient(to bottom, transparent 0%, #000 8%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0%, #000 8%)" }}
           >
-            <HousesIllustration className="h-full w-full" idPrefix="hero-mobile" />
+            <HousesIllustration className="h-full w-full" idPrefix="hero-mobile" phrases={dict.doorPhrases} viewBox={HOUSES_CLOSE_UP} />
           </div>
 
           {/* Плашка преимуществ */}
           <ul
-            className="relative mt-2 mb-6 grid animate-fade-up divide-y divide-line rounded-[1.75rem] bg-surface/90 px-3 py-1 shadow-[0_20px_50px_-20px_rgb(var(--shadow-tint)/0.3)] backdrop-blur-md sm:mb-10 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:py-2 lg:mt-16"
+            className="relative mt-1 mb-5 grid animate-fade-up grid-cols-3 gap-1 rounded-[1.5rem] bg-surface/90 p-1 shadow-[0_20px_50px_-20px_rgb(var(--shadow-tint)/0.3)] backdrop-blur-md sm:mb-10 sm:gap-2 sm:rounded-[1.75rem] sm:p-2 lg:mt-16"
             style={animationDelay(800)}
           >
-            {dict.features.map((f, i) => {
-              const Icon = FEATURE_ICONS[i % FEATURE_ICONS.length];
-              return (
-                <li
-                  key={f}
-                  className="group flex animate-pop-in cursor-default items-center gap-4 px-5 py-4 sm:justify-center"
-                  style={animationDelay(1000 + i * 150)}
-                >
-                  <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blush transition-colors duration-300 group-hover:bg-rose-soft">
-                    <Icon className="wiggle-on-hover h-7 w-7 text-rose" strokeWidth={1.8} />
-                  </span>
-                  <span className="font-semibold text-navy">{f}</span>
-                </li>
-              );
-            })}
+            {/* Нажатие закрашивает плитку цветом оформления */}
+            {dict.features.map((f, i) => (
+              <li key={f} className="flex animate-pop-in" style={animationDelay(1000 + i * 150)}>
+                <FeatureTile label={f} index={i} />
+              </li>
+            ))}
           </ul>
         </div>
       </HeroStage>

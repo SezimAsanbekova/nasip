@@ -27,6 +27,12 @@ export function generateStaticParams() {
 
 export const viewport: Viewport = {
   themeColor: "#EC6A9C",
+  width: "device-width",
+  initialScale: 1,
+  // Страница по ширине экрана и не масштабируется (iPhone приближает её при вводе — и она «ездит» вбок)
+  maximumScale: 1,
+  // Учитываем вырез экрана и нижнюю полосу iPhone
+  viewportFit: "cover",
 };
 
 export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Promise<Metadata> {

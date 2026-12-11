@@ -3,6 +3,7 @@
  * Мастер анкеты (ТЗ 3.4) пишет этот формат, модерация сравнивает версии,
  * а при одобрении поля переносятся в profiles (pref* — в profile_preferences).
  */
+import { isCountry } from "./countries";
 import { LIMITS, OPTIONS, type ProfileData } from "./fields";
 
 export type ProfileSnapshot = ProfileData;
@@ -10,6 +11,7 @@ export type ProfileSnapshot = ProfileData;
 /** Порядок полей при показе модератору. */
 export const SNAPSHOT_FIELDS = [
   "firstName",
+  "countryCode",
   "regionId",
   "city",
   "district",
@@ -68,6 +70,7 @@ export function parseSnapshot(value: unknown): ProfileSnapshot {
   const raw = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const snapshot: ProfileSnapshot = {
     firstName: typeof raw.firstName === "string" ? raw.firstName.slice(0, 100) : undefined,
+    countryCode: isCountry(raw.countryCode) ? raw.countryCode : undefined,
     regionId: id(raw.regionId),
     city: str(raw.city, LIMITS.city),
     district: str(raw.district, LIMITS.other),

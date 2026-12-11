@@ -1,5 +1,6 @@
 "use client";
 
+import { COUNTRIES, HOME_COUNTRY, OTHER_COUNTRY } from "@/lib/profile/countries";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { makePrimaryAction, removePhotoAction, saveDraftAction, submitProfileAction } from "@/app/[lang]/cabinet/profile/actions";
@@ -340,6 +341,7 @@ type StepProps = {
 
 function BasicStep({ data, set, err, t, regions, nationalities }: StepProps & { regions: Option[]; nationalities: Option[] }) {
   const L = t.labels;
+  const home = !data.countryCode || data.countryCode === HOME_COUNTRY;
   const [notice, setNotice] = useState<string | null>(null);
   // Вписали национальность, которая есть в списке, — выбираем её
   const checkNationality = () => {
@@ -368,17 +370,37 @@ function BasicStep({ data, set, err, t, regions, nationalities }: StepProps & { 
           ) : null}
         </Field>
       </div>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Field label={L.regionId} required htmlFor="pf-region" error={err("regionId")} t={t}>
-          <Select id="pf-region" placeholder={t.choose} defaultValue={data.regionId ?? ""} onChange={(v) => set("regionId", v || null)} className={`${authInputClass} py-3`} options={regions.map((r) => ({ value: r.id, label: r.name }))} />
-        </Field>
-        <Field label={L.city} required htmlFor="pf-city" hint={t.hints.city} error={err("city")} t={t}>
+      {/* Страна: в Кыргызстане — область, город и район; за границей — только город */}
+      <Field label={L.countryCode} required htmlFor="pf-country" error={err("countryCode")} t={t}>
+        <Select
+          id="pf-country"
+          defaultValue={home ? HOME_COUNTRY : data.countryCode}
+          onChange={(v) => {
+            set("countryCode", v || HOME_COUNTRY);
+            if (v !== HOME_COUNTRY) {
+              set("regionId", null);
+              set("district", null);
+            }
+          }}
+          className={`${authInputClass} py-3`}
+          options={COUNTRIES.map((c) => ({ value: c, label: t.options.countryCode[c] }))}
+        />
+      </Field>
+      <div className={`grid gap-5 ${home ? "sm:grid-cols-2" : ""}`}>
+        {home ? (
+          <Field label={L.regionId} required htmlFor="pf-region" error={err("regionId")} t={t}>
+            <Select id="pf-region" placeholder={t.choose} defaultValue={data.regionId ?? ""} onChange={(v) => set("regionId", v || null)} className={`${authInputClass} py-3`} options={regions.map((r) => ({ value: r.id, label: r.name }))} />
+          </Field>
+        ) : null}
+        <Field label={L.city} required htmlFor="pf-city" hint={home ? t.hints.city : data.countryCode === OTHER_COUNTRY ? t.hints.cityOtherCountry : t.hints.cityAbroad} error={err("city")} t={t}>
           <input id="pf-city" value={data.city ?? ""} onChange={(e) => set("city", e.target.value)} maxLength={LIMITS.city} aria-invalid={Boolean(err("city")) || undefined} className={authInputClass} />
         </Field>
       </div>
-      <Field label={L.district} htmlFor="pf-district" hint={t.hints.district} error={err("district")} t={t}>
-        <input id="pf-district" value={data.district ?? ""} onChange={(e) => set("district", e.target.value)} maxLength={LIMITS.other} className={authInputClass} />
-      </Field>
+      {home ? (
+        <Field label={L.district} htmlFor="pf-district" hint={t.hints.district} error={err("district")} t={t}>
+          <input id="pf-district" value={data.district ?? ""} onChange={(e) => set("district", e.target.value)} maxLength={LIMITS.other} className={authInputClass} />
+        </Field>
+      ) : null}
       <div className="grid grid-cols-2 gap-5">
         <Field label={L.heightCm} htmlFor="pf-height" error={err("heightCm")} t={t}>
           <input id="pf-height" type="number" inputMode="numeric" min={LIMITS.heightCm[0]} max={LIMITS.heightCm[1]} value={data.heightCm ?? ""} onChange={(e) => set("heightCm", toInt(e.target.value))} className={authInputClass} />

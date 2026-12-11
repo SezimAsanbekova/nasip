@@ -4,13 +4,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
 import { CandidateCardView } from "@/components/cabinet/candidate-card";
-import { CandidateFilters, ResultsFade, SortSelect } from "@/components/cabinet/candidate-filters";
+import { CandidateFilters, ResultsFade, SortMenu } from "@/components/cabinet/candidate-filters";
 import { ArrowRightIcon, HeartIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { getViewer, listCandidates, PAGE_SIZE, type CandidateFilters as Filters } from "@/lib/dating/candidates";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
 import { OPTIONS } from "@/lib/profile/fields";
+import { COUNTRIES, isCountry } from "@/lib/profile/countries";
 import { prisma } from "@/lib/prisma";
 
 type Search = Record<string, string | string[] | undefined>;
@@ -33,6 +34,7 @@ function parseFilters(sp: Search): Filters {
   return {
     ageFrom: int(one(sp.ageFrom), 18, 99),
     ageTo: int(one(sp.ageTo), 18, 99),
+    country: isCountry(one(sp.country)) ? one(sp.country) : undefined,
     region: UUID_RE.test(one(sp.region)) ? one(sp.region) : undefined,
     nationality: UUID_RE.test(one(sp.nationality)) ? one(sp.nationality) : undefined,
     marital: pick(one(sp.marital), OPTIONS.maritalStatus),
@@ -106,6 +108,7 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
   const natName = (id?: string) => nationalities.find((n) => n.id === id)?.translations[0]?.name;
   const chips: { key: string[]; label: string }[] = [];
   if (f.ageFrom || f.ageTo) chips.push({ key: ["ageFrom", "ageTo"], label: `${t.filters.age}: ${f.ageFrom ?? 18}–${f.ageTo ?? 99}` });
+  if (f.country) chips.push({ key: ["country", "region"], label: pf.options.countryCode[f.country as keyof typeof pf.options.countryCode] });
   if (f.region) chips.push({ key: ["region"], label: regionName(f.region) ?? t.filters.region });
   if (f.nationality) chips.push({ key: ["nationality"], label: natName(f.nationality) ?? t.filters.nationality });
   if (f.marital) chips.push({ key: ["marital"], label: pf.options.maritalStatus[f.marital as keyof typeof pf.options.maritalStatus] });
@@ -118,6 +121,7 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
 
   const keep = Object.fromEntries(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""));
   const options = {
+    countries: COUNTRIES.map((c) => ({ value: c, label: pf.options.countryCode[c] })),
     regions: regions.map((r) => ({ value: r.id, label: r.translations[0]?.name ?? r.id })),
     nationalities: nationalities.map((n) => ({ value: n.id, label: n.translations[0]?.name ?? n.id })),
     marital: OPTIONS.maritalStatus.map((m) => ({ value: m, label: pf.options.maritalStatus[m] })),
@@ -127,79 +131,64 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
   };
 
   return (
-    <div className="space-y-6">
-      {/* Шапка */}
-      {/* Без overflow-hidden на самом блоке — иначе обрезается выпадающий список сортировки */}
-      <div className="relative z-10 rounded-[2rem] bg-[linear-gradient(120deg,var(--color-blush),var(--color-rose-soft))] px-6 py-7 ring-1 ring-line sm:px-8">
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2rem]" aria-hidden="true">
-          <div className="absolute -top-16 -right-10 h-48 w-48 rounded-full bg-white/50 blur-2xl" />
-        </div>
-        <div className="relative flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-3xl font-bold text-navy sm:text-4xl">{t.title}</h1>
-            <p className="mt-1 max-w-xl text-sm text-navy/70 sm:text-base">{t.subtitle}</p>
+    <div className="space-y-4">
+      {/* Шапка как в мессенджерах: заголовок слева, круглые кнопки справа */}
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-display text-[1.75rem] leading-tight font-bold text-navy sm:text-3xl">{t.title}</h1>
+        {f.view === "all" ? (
+          <div className="flex items-center gap-2">
+            <SortMenu base={base} keep={keep} value={f.sort} t={t} />
+            <CandidateFilters
+              iconOnly
+              base={base}
+              keep={keep}
+              values={{ ageFrom: f.ageFrom, ageTo: f.ageTo, country: f.country, region: f.region, nationality: f.nationality, marital: f.marital, children: f.children, prayer: f.prayer, hijab: f.hijab, education: f.education, verified: f.verified, online: f.online }}
+              defaults={{ ageFrom: viewer.preferences?.minAge ?? 18, ageTo: viewer.preferences?.maxAge ?? 35 }}
+              activeCount={chips.length}
+              t={t}
+              options={options}
+            />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {f.view === "all" ? (
-              <>
-                <SortSelect base={base} keep={keep} value={f.sort} t={t} />
-                <CandidateFilters
-                  base={base}
-                  keep={keep}
-                  values={{ ageFrom: f.ageFrom, ageTo: f.ageTo, region: f.region, nationality: f.nationality, marital: f.marital, children: f.children, prayer: f.prayer, hijab: f.hijab, education: f.education, verified: f.verified, online: f.online }}
-                  defaults={{ ageFrom: viewer.preferences?.minAge ?? 18, ageTo: viewer.preferences?.maxAge ?? 35 }}
-                  activeCount={chips.length}
-                  t={t}
-                  options={options}
-                />
-              </>
-            ) : null}
-          </div>
-        </div>
+        ) : null}
       </div>
 
-      {/* Вкладки и выбранные фильтры */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav className="inline-flex rounded-full border border-line bg-white p-1">
-          {(["all", "favorites", "hidden"] as const).map((v) => {
-            const active = f.view === v;
-            const count = v === "favorites" ? counts.favorites : v === "hidden" ? counts.hidden : null;
-            return (
-              <Link
-                key={v}
-                href={hrefWith(base, sp, { view: v === "all" ? null : v, page: null })}
-                aria-current={active ? "page" : undefined}
-                className={`rounded-full px-4 py-2 text-sm font-semibold transition-colors ${active ? "bg-rose-btn text-white shadow-md shadow-rose-btn/25" : "text-navy/70 hover:text-rose"}`}
-              >
-                {t.views[v]}
-                {count ? <span className={`ml-1.5 ${active ? "text-white/80" : "text-muted"}`}>{count}</span> : null}
-              </Link>
-            );
-          })}
-        </nav>
-        <p className="text-sm font-semibold text-muted">{t.found.replace("{n}", String(total))}</p>
-      </div>
-
-      {f.view === "all" && chips.length ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {chips.map((chip) => (
+      {/* Строка «таблеток», листается пальцем: вкладки, затем выбранные фильтры с крестиком */}
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&::-webkit-scrollbar]:hidden">
+        {(["all", "favorites", "hidden"] as const).map((v) => {
+          const active = f.view === v;
+          const count = active ? total : v === "favorites" ? counts.favorites : v === "hidden" ? counts.hidden : null;
+          return (
             <Link
-              key={chip.key.join()}
-              href={hrefWith(base, sp, Object.fromEntries([...chip.key.map((k) => [k, null]), ["page", null]]))}
-              className="group inline-flex items-center gap-1.5 rounded-full bg-rose-soft px-3.5 py-1.5 text-sm font-semibold text-rose-dark transition-colors hover:bg-rose hover:text-white"
-              aria-label={`${chip.label} — ${t.filters.remove}`}
+              key={v}
+              href={hrefWith(base, sp, { view: v === "all" ? null : v, page: null })}
+              aria-current={active ? "page" : undefined}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors ${active ? "bg-rose-btn text-white" : "bg-white text-navy/75 ring-1 ring-line hover:text-rose"}`}
             >
-              {chip.label}
-              <span aria-hidden="true" className="text-base leading-none opacity-70 group-hover:opacity-100">×</span>
+              {t.views[v]}
+              {count ? <span className={active ? "text-white/80" : "text-muted"}>{count}</span> : null}
             </Link>
-          ))}
-          <Link href={hrefWith(base, {}, { sort: f.sort === "match" ? null : f.sort })} className="px-2 text-sm font-semibold text-muted hover:text-rose">
-            {t.filters.reset}
-          </Link>
-        </div>
-      ) : null}
-
-
+          );
+        })}
+        {f.view === "all" && chips.length ? (
+          <>
+            <span className="my-1.5 w-px shrink-0 bg-line" aria-hidden="true" />
+            {chips.map((chip) => (
+              <Link
+                key={chip.key.join()}
+                href={hrefWith(base, sp, Object.fromEntries([...chip.key.map((k) => [k, null]), ["page", null]]))}
+                className="group inline-flex shrink-0 items-center gap-1.5 rounded-full bg-rose-soft px-3.5 py-2 text-sm font-semibold whitespace-nowrap text-rose-dark transition-colors hover:bg-rose hover:text-white"
+                aria-label={`${chip.label} — ${t.filters.remove}`}
+              >
+                {chip.label}
+                <span aria-hidden="true" className="text-base leading-none opacity-70 group-hover:opacity-100">×</span>
+              </Link>
+            ))}
+            <Link href={hrefWith(base, {}, { sort: f.sort === "match" ? null : f.sort })} className="inline-flex shrink-0 items-center px-2 text-sm font-semibold whitespace-nowrap text-muted hover:text-rose">
+              {t.filters.reset}
+            </Link>
+          </>
+        ) : null}
+      </div>
 
       <ResultsFade>
       {cards.length ? (

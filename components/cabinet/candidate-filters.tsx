@@ -19,6 +19,7 @@ type Option = { value: string; label: string };
 export type FilterValues = {
   ageFrom?: number;
   ageTo?: number;
+  country?: string;
   region?: string;
   nationality?: string;
   marital?: string;
@@ -39,7 +40,7 @@ type Props = {
   defaults: { ageFrom: number; ageTo: number };
   activeCount: number;
   t: Texts;
-  options: { regions: Option[]; nationalities: Option[]; marital: Option[]; prayer: Option[]; hijab: Option[] | null; education: Option[] };
+  options: { countries: Option[]; regions: Option[]; nationalities: Option[]; marital: Option[]; prayer: Option[]; hijab: Option[] | null; education: Option[] };
 };
 
 const SEEN_KEY = "nasip-candidates-filters-seen";
@@ -126,7 +127,7 @@ function Toggle({ on, onChange, label, icon }: { on: boolean; onChange: (v: bool
   );
 }
 
-export function CandidateFilters({ base, keep, values, defaults, activeCount, t, options }: Props) {
+export function CandidateFilters({ base, keep, values, defaults, activeCount, t, options, iconOnly = false }: Props & { iconOnly?: boolean }) {
   const tf = t.filters;
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -208,11 +209,18 @@ export function CandidateFilters({ base, keep, values, defaults, activeCount, t,
           setDraft(values);
           setOpen(true);
         }}
-        className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-navy shadow-sm transition-colors hover:border-rose/40 hover:text-rose"
+        aria-label={tf.title}
+        className={
+          iconOnly
+            ? `relative flex h-11 w-11 items-center justify-center rounded-full transition-colors ${activeCount ? "bg-rose-soft text-rose-dark" : "bg-white text-navy ring-1 ring-line hover:text-rose"}`
+            : "inline-flex items-center gap-2 rounded-full border border-line bg-white px-5 py-2.5 text-sm font-semibold text-navy shadow-sm transition-colors hover:border-rose/40 hover:text-rose"
+        }
       >
         <FilterIcon />
-        {tf.title}
-        {activeCount ? <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-btn px-1.5 text-[0.7rem] font-bold text-white">{activeCount}</span> : null}
+        {iconOnly ? null : tf.title}
+        {activeCount ? (
+          <span className={`flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-btn px-1.5 text-[0.7rem] font-bold text-white ${iconOnly ? "absolute -top-1 -right-1 ring-2 ring-cream" : ""}`}>{activeCount}</span>
+        ) : null}
       </button>
 
       {/* Портал в <body>: окно поверх всей страницы, а не внутри блока заголовка */}
@@ -248,9 +256,22 @@ export function CandidateFilters({ base, keep, values, defaults, activeCount, t,
               </Block>
 
               <div className="grid gap-5 sm:grid-cols-2">
-                <Block title={tf.region}>
-                  <Select key={`r-${draft.region ?? ""}`} aria-label={tf.region} defaultValue={draft.region ?? ""} onChange={(v) => set("region", v || undefined)} options={[{ value: "", label: tf.any }, ...options.regions]} className="w-full rounded-2xl border border-line bg-white px-4 py-2.5 text-sm text-navy" />
+                <Block title={tf.country}>
+                  <Select
+                    key={`c-${draft.country ?? ""}`}
+                    aria-label={tf.country}
+                    defaultValue={draft.country ?? ""}
+                    onChange={(v) => setDraft((d) => ({ ...d, country: v || undefined, region: v && v !== "KG" ? undefined : d.region }))}
+                    options={[{ value: "", label: tf.any }, ...options.countries]}
+                    className="w-full rounded-2xl border border-line bg-white px-4 py-2.5 text-sm text-navy"
+                  />
                 </Block>
+                {/* Область — только для Кыргызстана */}
+                {!draft.country || draft.country === "KG" ? (
+                  <Block title={tf.region}>
+                    <Select key={`r-${draft.region ?? ""}`} aria-label={tf.region} defaultValue={draft.region ?? ""} onChange={(v) => set("region", v || undefined)} options={[{ value: "", label: tf.any }, ...options.regions]} className="w-full rounded-2xl border border-line bg-white px-4 py-2.5 text-sm text-navy" />
+                  </Block>
+                ) : null}
                 <Block title={tf.nationality}>
                   <Select key={`n-${draft.nationality ?? ""}`} aria-label={tf.nationality} defaultValue={draft.nationality ?? ""} onChange={(v) => set("nationality", v || undefined)} options={[{ value: "", label: tf.any }, ...options.nationalities]} className="w-full rounded-2xl border border-line bg-white px-4 py-2.5 text-sm text-navy" />
                 </Block>
@@ -306,31 +327,56 @@ export function CandidateFilters({ base, keep, values, defaults, activeCount, t,
   );
 }
 
-/** Сортировка — выпадающий список, сразу меняет адрес. */
-export function SortSelect({ base, keep, value, t }: { base: string; keep: Record<string, string>; value: string; t: Texts }) {
+function SortIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">
+      <path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5" />
+    </svg>
+  );
+}
+
+/** Сортировка круглой кнопкой-иконкой с маленьким меню (как в мессенджерах). */
+export function SortMenu({ base, keep, value, t }: { base: string; keep: Record<string, string>; value: string; t: Texts }) {
   const router = useRouter();
+  const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   useEffect(() => {
     signal(pending);
   }, [pending]);
+  const choose = (v: string) => {
+    setOpen(false);
+    if (v === value) return;
+    const params = new URLSearchParams(keep);
+    params.delete("page");
+    if (v === "match") params.delete("sort");
+    else params.set("sort", v);
+    start(() => router.push(params.toString() ? `${base}?${params}` : base));
+  };
   return (
-    <div className="flex items-center gap-2">
-      <Select
-      aria-label={t.sort.label}
-      defaultValue={value}
-      compact
-      prefix={t.sort.label}
-      onChange={(v) => {
-        const params = new URLSearchParams(keep);
-        params.delete("page");
-        if (v === "match") params.delete("sort");
-        else params.set("sort", v);
-        start(() => router.push(params.toString() ? `${base}?${params}` : base));
-      }}
-      options={(["match", "new", "online"] as const).map((s) => ({ value: s, label: t.sort[s] }))}
-      className="rounded-full border border-line bg-white px-4 py-2.5 text-sm font-semibold text-navy shadow-sm"
-      />
-      {pending ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-rose/30 border-t-rose" role="status" aria-label="…" /> : null}
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={`${t.sort.label}: ${t.sort[value as "match" | "new" | "online"]}`}
+        className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${value !== "match" ? "bg-rose-soft text-rose-dark" : "bg-white text-navy ring-1 ring-line hover:text-rose"}`}
+      >
+        {pending ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-rose/30 border-t-rose" /> : <SortIcon />}
+      </button>
+      {open ? (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div className="absolute top-full right-0 z-50 mt-2 w-60 animate-fade-in overflow-hidden rounded-3xl bg-white p-1.5 shadow-[0_20px_50px_-15px_rgb(var(--shadow-tint)/0.55)] ring-1 ring-line">
+            <p className="px-4 pt-2 pb-1 text-xs font-bold tracking-wide text-muted uppercase">{t.sort.label}</p>
+            {(["match", "new", "online"] as const).map((s) => (
+              <button key={s} type="button" onClick={() => choose(s)} className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-[0.95rem] font-semibold transition-colors ${s === value ? "text-rose-dark" : "text-navy hover:bg-blush"}`}>
+                {t.sort[s]}
+                {s === value ? <CheckIcon className="h-4.5 w-4.5" strokeWidth={2.6} /> : null}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

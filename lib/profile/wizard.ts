@@ -21,6 +21,7 @@ const PROFILE_SELECT = {
   id: true,
   genderId: true,
   firstName: true,
+  countryCode: true,
   regionId: true,
   city: true,
   district: true,
@@ -72,6 +73,7 @@ function profileToData(p: ProfileRow): ProfileData {
   const { preferences: pref } = p;
   return parseSnapshot({
     firstName: p.firstName,
+    countryCode: p.countryCode,
     regionId: p.regionId,
     city: p.city,
     district: p.district,
@@ -114,6 +116,10 @@ function profileToData(p: ProfileRow): ProfileData {
   });
 }
 
+function withCountry(data: ProfileData, countryCode: string): ProfileData {
+  return { ...data, countryCode: data.countryCode ?? countryCode };
+}
+
 export type WizardPhoto = { id: string; status: "pending" | "approved" | "rejected"; isPrimary: boolean };
 
 export async function getWizard(userId: string, lang: Locale) {
@@ -149,7 +155,8 @@ export async function getWizard(userId: string, lang: Locale) {
     // Причина отказа или замечание модератора
     rejectionReason: lastVersion?.moderationStatus === "rejected" || lastVersion?.moderationStatus === "changes_requested" ? lastVersion.rejectionReason : null,
     visible: profile.isSearchable,
-    data: profile.draft ? parseSnapshot(profile.draft) : profileToData(profile),
+    // Черновики, сохранённые до появления поля «Страна», — страна из анкеты (по умолчанию Кыргызстан)
+    data: profile.draft ? withCountry(parseSnapshot(profile.draft), profile.countryCode) : profileToData(profile),
     photos,
     regions: regions.map((r) => ({ id: r.id, code: r.code, name: r.translations[0]?.name ?? r.id })),
     nationalities: nationalities.map((n) => ({ id: n.id, code: n.code, name: n.translations[0]?.name ?? n.id })),
@@ -209,6 +216,9 @@ export async function submitProfile(userId: string, raw: unknown): Promise<Submi
   if (profile.genderId === 1) data.hijab = null;
   if (profile.genderId === 2) data.beard = null;
   if (!data.childrenCount) data.childrenLiveTogether = null;
+  // Старые черновики без страны — Кыргызстан; за границей область не нужна
+  data.countryCode ??= "KG";
+  if (data.countryCode !== "KG") data.regionId = null;
   await resolveKnownOptions(data);
   if (data.madhab !== "other") data.madhabOther = null;
   if (!data.languages?.includes("other")) data.languagesOther = null;

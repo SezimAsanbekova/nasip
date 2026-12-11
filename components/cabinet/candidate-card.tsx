@@ -28,7 +28,7 @@ export function CandidateCardView({ c, href, t, marital, femaleCandidates }: { c
   const status = c.matched ? t.matched : c.likedMe ? t.likedMe : c.liked ? t.liked : null;
 
   return (
-    <article className="group relative overflow-hidden rounded-[1.75rem] bg-white shadow-[0_12px_35px_-20px_rgb(var(--shadow-tint)/0.45)] ring-1 ring-line transition-[translate,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-22px_rgb(var(--shadow-tint)/0.55)]">
+    <article className="group relative overflow-hidden rounded-[1.5rem] bg-white shadow-[0_12px_35px_-20px_rgb(var(--shadow-tint)/0.45)] ring-1 ring-line transition-[translate,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-22px_rgb(var(--shadow-tint)/0.55)]">
       <Link href={href} className="block focus-visible:outline-none" aria-label={c.firstName}>
         <div className="relative aspect-[3/4] overflow-hidden bg-blush">
           {c.photoId ? (
@@ -54,9 +54,9 @@ export function CandidateCardView({ c, href, t, marital, femaleCandidates }: { c
             </span>
           ) : null}
 
-          <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+          <div className="absolute inset-x-0 bottom-0 p-3.5 text-white sm:p-4">
             {blurred && c.photoId ? <p className="mb-2 inline-flex rounded-full bg-white/20 px-2.5 py-1 text-[0.65rem] font-semibold backdrop-blur">{t.blurredNote}</p> : null}
-            <h3 className="flex items-center gap-1.5 font-display text-xl leading-tight font-bold">
+            <h3 className="flex items-center gap-1.5 font-display text-lg leading-tight font-bold sm:text-xl">
               <span className="truncate">
                 {c.firstName}
                 {c.age !== null ? <span className="font-semibold text-white/80">, {c.age}</span> : null}
@@ -67,13 +67,10 @@ export function CandidateCardView({ c, href, t, marital, femaleCandidates }: { c
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 px-4 py-3">
-          {[c.nationality, marital[c.maritalStatus]].filter(Boolean).map((chip) => (
-            <span key={chip} className="truncate rounded-full bg-blush px-2.5 py-1 text-[0.7rem] font-semibold text-navy/75">
-              {chip}
-            </span>
-          ))}
-        </div>
+        {/* Коротко о человеке — одной-двумя строками, без «таблеток», которые обрезаются */}
+        <p className="line-clamp-2 px-3.5 py-2.5 text-[0.75rem] leading-snug font-medium text-navy/65 sm:px-4 sm:text-[0.8rem]">
+          {[c.nationality, marital[c.maritalStatus]].filter(Boolean).join(" · ")}
+        </p>
       </Link>
       <div className="absolute top-3 right-3">
         <FavoriteToggle profileId={c.profileId} on={c.favorite} labels={{ on: t.actions.unfavorite, off: t.actions.favorite }} compact />

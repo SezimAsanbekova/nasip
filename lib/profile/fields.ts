@@ -38,6 +38,8 @@ export const LIMITS = {
 /** Данные мастера — тот же плоский формат, что снимок для модерации (lib/profile/snapshot.ts). */
 export type ProfileData = {
   firstName?: string;
+  /** Страна проживания; область (regionId) — только для Кыргызстана */
+  countryCode?: string;
   regionId?: string | null;
   city?: string | null;
   district?: string | null;
@@ -77,7 +79,7 @@ export type ProfileData = {
 
 /** Шаги мастера и их поля (для перехода к шагу с ошибкой). */
 export const STEPS = [
-  { key: "basic", fields: ["firstName", "regionId", "city", "district", "nationalityId", "nationalityOther", "heightCm", "weightKg", "readyToRelocate"] },
+  { key: "basic", fields: ["firstName", "countryCode", "regionId", "city", "district", "nationalityId", "nationalityOther", "heightCm", "weightKg", "readyToRelocate"] },
   { key: "family", fields: ["maritalStatus", "childrenCount", "childrenLiveTogether", "desiredChildren"] },
   { key: "religion", fields: ["madhab", "madhabOther", "religiousPractice", "quranReading", "hijab", "beard", "wifeWork"] },
   { key: "work", fields: ["education", "occupation", "employment", "languages", "languagesOther", "housing"] },
@@ -106,7 +108,9 @@ export function validateProfile(data: ProfileData, genderId: number): FieldError
   };
 
   if (!data.firstName || !NAME_RE.test(data.firstName.trim())) errors.firstName = data.firstName ? "invalid" : "required";
-  need("regionId");
+  // Область спрашиваем только у живущих в Кыргызстане; за границей достаточно города
+  if (!data.countryCode) errors.countryCode = "required";
+  else if (data.countryCode === "KG") need("regionId");
   need("city");
   if (data.city && data.city.length > LIMITS.city) errors.city = "too_long";
   for (const field of ["district", "nationalityOther", "madhabOther", "languagesOther"] as const) {
@@ -155,7 +159,7 @@ export function firstStepWithError(errors: FieldErrors): StepKey | null {
  */
 export function completionPercent(data: ProfileData, genderId: number, hasPhoto: boolean) {
   const fields: (keyof ProfileData)[] = [
-    "firstName", "regionId", "city", "nationalityId", "heightCm", "weightKg",
+    "firstName", data.countryCode && data.countryCode !== "KG" ? "countryCode" : "regionId", "city", "nationalityId", "heightCm", "weightKg",
     "maritalStatus", "desiredChildren",
     "madhab", "religiousPractice", "quranReading", genderId === 2 ? "hijab" : "beard", "wifeWork",
     "education", "occupation", "employment", "housing",

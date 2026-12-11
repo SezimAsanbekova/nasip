@@ -114,8 +114,8 @@ export default async function CabinetLayout({ children, params }: LayoutProps<"/
 
       <Suspense fallback={<div className="mx-auto max-w-6xl px-4 py-8 sm:px-8"><PanelSkeleton /></div>}>
         <BlockGate lang={lang} t={t} deletion={dict.deletion}>
-          <div className="mx-auto max-w-6xl gap-8 px-4 py-6 sm:px-8 lg:grid lg:grid-cols-[14rem_1fr] lg:py-8">
-            <aside className="mb-6 lg:sticky lg:top-24 lg:mb-0 lg:self-start">
+          <div className="mx-auto max-w-6xl gap-8 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 lg:grid lg:grid-cols-[14rem_1fr] lg:py-8">
+            <aside className="lg:sticky lg:top-24 lg:self-start">
               <Suspense fallback={<CabinetNav lang={lang} t={t.nav} />}>
                 <NavWithBadges lang={lang} t={t} />
               </Suspense>

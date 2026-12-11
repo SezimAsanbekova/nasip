@@ -9,7 +9,7 @@ import { getSettingNumber } from "@/lib/settings";
 const bishkekToday = () => new Date(new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10) + "T00:00:00Z");
 
 export async function getCabinetHome(userId: string) {
-  const [profile, callLimit, usage, newLikes] = await Promise.all([
+  const [profile, callLimit, usage, newLikes, matches, calls] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
       select: { moderationStatus: true, completionPercent: true, isSearchable: true, hasPhoto: true, approvedAt: true },
@@ -17,6 +17,9 @@ export async function getCabinetHome(userId: string) {
     getSettingNumber("daily_video_calls_limit"),
     prisma.videoCallDailyUsage.findUnique({ where: { userId_usageDate: { userId, usageDate: bishkekToday() } }, select: { distinctPartnersCount: true } }),
     prisma.profileLike.count({ where: { receiverUserId: userId, status: "pending" } }),
+    // Для «Пути к никаху»: была ли взаимная симпатия и состоявшийся видеозвонок
+    prisma.match.count({ where: { OR: [{ userOneId: userId }, { userTwoId: userId }] } }),
+    prisma.videoCall.count({ where: { status: "completed", OR: [{ initiatorUserId: userId }, { receiverUserId: userId }] } }),
   ]);
   const limit = callLimit ?? 5;
   return {
@@ -28,6 +31,8 @@ export async function getCabinetHome(userId: string) {
     callsLeft: Math.max(limit - (usage?.distinctPartnersCount ?? 0), 0),
     callLimit: limit,
     newLikes,
+    hasMatch: matches > 0,
+    hasCall: calls > 0,
   };
 }
 

@@ -3,6 +3,15 @@ import "server-only";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { ageFrom } from "@/lib/cabinet";
 import { prisma } from "@/lib/prisma";
+import { getDictionary } from "@/lib/i18n/dictionaries";
+import { hasLocale } from "@/lib/i18n/config";
+import { abroadName, isCountry } from "@/lib/profile/countries";
+
+/** Вместо области у живущих за границей показываем страну («Мюнхен, Германия») */
+async function placeNames(lang: string) {
+  const names = (await getDictionary(hasLocale(lang) ? lang : "ru")).profileForm.options.countryCode;
+  return (countryCode: string, region: string | null) => abroadName(countryCode, names) ?? (countryCode === "KG" ? region : null);
+}
 
 /**
  * Список кандидатов (ТЗ 3.8): анкеты противоположного пола, которые видны в поиске
@@ -18,6 +27,8 @@ export type CandidateFilters = {
   ageFrom?: number;
   ageTo?: number;
   region?: string;
+  /** Страна проживания (код); область — только вместе с KG */
+  country?: string;
   nationality?: string;
   marital?: string;
   children?: "yes" | "no";
@@ -125,6 +136,7 @@ const CARD_SELECT = {
   userId: true,
   firstName: true,
   city: true,
+  countryCode: true,
   regionId: true,
   nationalityId: true,
   nationalityOther: true,
@@ -167,6 +179,7 @@ export async function listCandidates(viewer: Viewer, userId: string, f: Candidat
 
   if (f.ageFrom) and.push({ user: { dateOfBirth: { lte: birthBound(f.ageFrom, "max") } } });
   if (f.ageTo) and.push({ user: { dateOfBirth: { gte: birthBound(f.ageTo, "min") } } });
+  if (f.country && isCountry(f.country)) and.push({ countryCode: f.country });
   if (f.region) and.push({ regionId: f.region });
   if (f.nationality) and.push({ nationalityId: f.nationality });
   if (f.marital) and.push({ maritalStatus: f.marital as Prisma.EnumMaritalStatusFilter["equals"] });
@@ -179,7 +192,7 @@ export async function listCandidates(viewer: Viewer, userId: string, f: Candidat
   if (f.online) and.push({ user: { lastActiveAt: { gte: new Date(Date.now() - 7 * 86_400_000) } } });
 
   // Совпадение считаем в приложении: подборка ограничена фильтрами, для начального объёма этого достаточно
-  const rows = await prisma.profile.findMany({ where: { AND: and }, select: CARD_SELECT, take: 500 });
+  const [rows, place] = await Promise.all([prisma.profile.findMany({ where: { AND: and }, select: CARD_SELECT, take: 500 }), placeNames(lang)]);
   const me: Person = { age: viewer.age, regionId: viewer.regionId, nationalityId: viewer.nationalityId, maritalStatus: viewer.maritalStatus, childrenCount: viewer.childrenCount, religiousPractice: viewer.religiousPractice };
 
   const cards = rows.map((r) => {
@@ -195,7 +208,7 @@ export async function listCandidates(viewer: Viewer, userId: string, f: Candidat
       firstName: r.firstName,
       age,
       city: r.city,
-      region: r.region ? name(r.region.translations) : null,
+      region: place(r.countryCode, r.region ? name(r.region.translations) : null),
       nationality: r.nationality?.code === "other" ? r.nationalityOther : r.nationality ? name(r.nationality.translations) : null,
       maritalStatus: r.maritalStatus,
       isVerified: r.isVerified,
@@ -256,12 +269,12 @@ const DETAIL_SELECT = {
 type DetailRow = Prisma.ProfileGetPayload<{ select: typeof DETAIL_SELECT }>;
 
 /** Возраст, «был(а) недавно» и названия региона/национальности на языке страницы. */
-function withNames(profile: DetailRow, lang: string) {
+function withNames(profile: DetailRow, lang: string, place: (countryCode: string, region: string | null) => string | null) {
   const name = (t: { languageCode: string; name: string }[]) => t.find((x) => x.languageCode === lang)?.name ?? t[0]?.name ?? null;
   return {
     ...profile,
     age: ageFrom(profile.user.dateOfBirth),
-    region: profile.region ? name(profile.region.translations) : null,
+    region: place(profile.countryCode, profile.region ? name(profile.region.translations) : null),
     nationality: profile.nationality?.code === "other" ? profile.nationalityOther : profile.nationality ? name(profile.nationality.translations) : null,
     /** Заходил(а) за последние 7 дней */
     onlineRecently: profile.user.lastActiveAt ? Date.now() - profile.user.lastActiveAt.getTime() < 7 * 86_400_000 : false,
@@ -273,7 +286,7 @@ export type ProfileDetail = ReturnType<typeof withNames>;
 /** Анкета по пользователю без проверки видимости — вызывающий сам проверяет права (вали → подопечный). */
 export async function getProfileDetail(userId: string, lang: string): Promise<ProfileDetail | null> {
   const profile = await prisma.profile.findUnique({ where: { userId }, select: DETAIL_SELECT });
-  return profile ? withNames(profile, lang) : null;
+  return profile ? withNames(profile, lang, await placeNames(lang)) : null;
 }
 
 /** Анкета кандидата целиком (только опубликованные данные и одобренные фото). */
@@ -291,7 +304,7 @@ export async function getCandidate(viewer: Viewer, userId: string, profileId: st
     prisma.profileLike.findUnique({ where: { senderUserId_receiverUserId: { senderUserId: profile.userId, receiverUserId: userId } }, select: { status: true, message: true } }),
     prisma.match.findFirst({ where: { status: "active", OR: [{ userOneId: userId, userTwoId: profile.userId }, { userOneId: profile.userId, userTwoId: userId }] }, select: { id: true } }),
   ]);
-  const detail = withNames(profile, lang);
+  const detail = withNames(profile, lang, await placeNames(lang));
   const age = detail.age;
   const me: Person = { age: viewer.age, regionId: viewer.regionId, nationalityId: viewer.nationalityId, maritalStatus: viewer.maritalStatus, childrenCount: viewer.childrenCount, religiousPractice: viewer.religiousPractice };
   const them: Person = { age, regionId: profile.regionId, nationalityId: profile.nationalityId, maritalStatus: profile.maritalStatus, childrenCount: profile.childrenCount, religiousPractice: profile.religiousPractice };

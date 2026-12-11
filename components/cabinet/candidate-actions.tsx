@@ -265,7 +265,7 @@ export function ReportButton({ profileId, t, onClose }: { profileId: string; nam
     return () => clearTimeout(timer);
   }, [sent, onClose]);
   return sent ? (
-    <p role="status" className="fixed inset-x-4 bottom-6 z-[80] mx-auto max-w-sm rounded-2xl bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white shadow-xl">
+    <p role="status" className="fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-[80] lg:bottom-6 mx-auto max-w-sm rounded-2xl bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white shadow-xl">
       {t.report.sent}
     </p>
   ) : (

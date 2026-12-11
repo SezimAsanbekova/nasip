@@ -6,6 +6,8 @@
  */
 /* Оформление главной для мужчин: data-palette="male" на <html> (выбор в окне при первом заходе) */
 @custom-variant male (&:where([data-palette="male"] *));
+/* Сайт открыт как установленное приложение (PWA) — свой стартовый экран */
+@custom-variant standalone (@media (display-mode: standalone));
 
 @theme {
   /* Фон карточек: белый, в тёмной теме — тёмный (text-white при этом остаётся белым) */
@@ -508,4 +510,166 @@ details[open]::details-content {
   background-color: var(--color-cream);
   color: var(--color-navy);
   transition: background-color 0.5s ease;
+}
+
+
+/* ---------------------------------------------------------------------------
+   Телефон: страница ровно по ширине экрана — двигается только вверх-вниз
+   --------------------------------------------------------------------------- */
+html,
+body {
+  /* Ничто не растягивает страницу вбок (clip не ломает «липкую» шапку, в отличие от hidden) */
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Без увеличения двойным касанием */
+  touch-action: manipulation;
+}
+/* iPhone приближает страницу, если шрифт поля меньше 16px, — на телефоне делаем 16px */
+@media (max-width: 639px) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+/* В установленном приложении — без «резиновой» оттяжки страницы */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+}
+
+
+/* ---------------------------------------------------------------------------
+   Главная: домики-двери распахиваются, из них вылетают белые птицы (цикл 10 с)
+   --------------------------------------------------------------------------- */
+/* Петли — на внешних краях домиков (координаты рисунка) */
+.door-left {
+  transform-box: view-box;
+  transform-origin: 150px 450px;
+  animation: door-left 10s ease-in-out 1.6s infinite both;
+}
+.door-right {
+  transform-box: view-box;
+  transform-origin: 514px 450px;
+  animation: door-right 10s ease-in-out 1.6s infinite both;
+}
+@keyframes door-left {
+  0%, 12% { transform: scaleX(1) skewY(0deg); }
+  24%, 62% { transform: scaleX(0.26) skewY(9deg); }
+  74%, 100% { transform: scaleX(1) skewY(0deg); }
+}
+@keyframes door-right {
+  0%, 12% { transform: scaleX(1) skewY(0deg); }
+  24%, 62% { transform: scaleX(0.26) skewY(-9deg); }
+  74%, 100% { transform: scaleX(1) skewY(0deg); }
+}
+.door-light {
+  opacity: 0;
+  animation: door-light 10s ease-in-out 1.6s infinite both;
+}
+@keyframes door-light {
+  0%, 12% { opacity: 0; }
+  22%, 64% { opacity: 1; }
+  74%, 100% { opacity: 0; }
+}
+/* Голубки: вылетают из дверей, растут (летят к зрителю) и улетают в стороны */
+.dove-fly-a,
+.dove-fly-b {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  opacity: 0;
+}
+.dove-fly-a {
+  animation: dove-fly-a 10s cubic-bezier(0.3, 0.55, 0.4, 1) 1.6s infinite both;
+}
+.dove-fly-b {
+  animation: dove-fly-b 10s cubic-bezier(0.3, 0.55, 0.4, 1) 1.6s infinite both;
+}
+@keyframes dove-fly-a {
+  0%, 22% { transform: translate(332px, 380px) scale(0.12); opacity: 0; }
+  26% { transform: translate(318px, 340px) scale(0.32); opacity: 1; }
+  44% { transform: translate(238px, 190px) scale(0.85); opacity: 1; }
+  60% { transform: translate(130px, 40px) scale(1.05); opacity: 1; }
+  68%, 100% { transform: translate(30px, -90px) scale(1.15); opacity: 0; }
+}
+/* Вторая — зеркально (смотрит вправо), поменьше, чуть позже */
+@keyframes dove-fly-b {
+  0%, 25% { transform: translate(346px, 380px) scale(-0.1, 0.1); opacity: 0; }
+  29% { transform: translate(356px, 344px) scale(-0.26, 0.26); opacity: 1; }
+  47% { transform: translate(452px, 200px) scale(-0.62, 0.62); opacity: 1; }
+  61% { transform: translate(560px, 80px) scale(-0.78, 0.78); opacity: 1; }
+  69%, 100% { transform: translate(660px, -20px) scale(-0.85, 0.85); opacity: 0; }
+}
+/* Надписи в проёме: цикл 30 с — по одной фразе на каждое открытие дверей */
+.door-phrase {
+  opacity: 0;
+  animation: door-phrase 30s ease-in-out infinite both;
+}
+@keyframes door-phrase {
+  0%, 8% { opacity: 0; transform: translateY(8px); }
+  10%, 20% { opacity: 1; transform: translateY(0); }
+  22%, 100% { opacity: 0; transform: translateY(-6px); }
+}
+/* Сцена за дверями */
+.lantern-swing {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: lantern-swing 3.2s ease-in-out infinite alternate;
+}
+@keyframes lantern-swing {
+  from { transform: rotate(-6deg); }
+  to { transform: rotate(6deg); }
+}
+.rings-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rings-float 3s ease-in-out infinite;
+}
+@keyframes rings-float {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-9px) rotate(3deg); }
+}
+.rise-up {
+  opacity: 0;
+  animation: rise-up 3.4s ease-out infinite;
+}
+@keyframes rise-up {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-120px) scale(1.15); opacity: 0; }
+}
+.twinkle-star {
+  animation: twinkle-star 2.6s ease-in-out infinite;
+}
+@keyframes twinkle-star {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+.rays-spin {
+  transform-box: view-box;
+  transform-origin: 332px 380px;
+  animation: rays-spin 24s linear infinite;
+}
+@keyframes rays-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .door-left,
+  .door-right,
+  .door-light,
+  .dove-fly-a,
+  .dove-fly-b,
+  .door-phrase,
+  .lantern-swing,
+  .rings-float,
+  .rise-up,
+  .twinkle-star,
+  .rays-spin {
+    animation: none !important;
+  }
 }

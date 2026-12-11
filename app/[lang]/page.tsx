@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { AppWelcome } from "@/components/landing/app-welcome";
 import { Header } from "@/components/landing/header";
 import { Hero } from "@/components/landing/hero";
 import { RevealObserver } from "@/components/landing/reveal";
@@ -31,7 +32,10 @@ export default async function LandingPage({ params }: PageProps<"/[lang]">) {
 
   // overflow-x-clip: декоративные круги фона не растягивают страницу вбок на телефоне (sticky-шапка при этом работает)
   return (
-    <div className="landing min-h-screen overflow-x-clip">
+    <>
+    {/* Установленное приложение (PWA) — компактный стартовый экран вместо длинной страницы */}
+    <AppWelcome lang={lang} dict={dict} />
+    <div className="landing min-h-screen overflow-x-clip standalone:hidden">
       <Header lang={lang} dict={dict.nav} />
       <main>
         <Hero lang={lang} dict={dict.hero} />
@@ -46,7 +50,8 @@ export default async function LandingPage({ params }: PageProps<"/[lang]">) {
       </main>
       <Footer lang={lang} dict={dict.footer} />
       <RevealObserver />
-      <PaletteChoice t={dict.palette} />
     </div>
+    <PaletteChoice t={dict.palette} />
+    </>
   );
 }

@@ -10,6 +10,8 @@ model Profile {
   userId            String                  @unique @map("user_id") @db.Uuid
   genderId          Int                     @map("gender_id") @db.SmallInt
   firstName         String                  @map("first_name") @db.VarChar(100)
+  /// Страна проживания (ISO 3166-1 alpha-2; ZZ — другая). Область (regionId) — только для KG.
+  countryCode       String                  @default("KG") @map("country_code") @db.VarChar(2)
   regionId          String?                 @map("region_id") @db.Uuid
   nationalityId     String?                 @map("nationality_id") @db.Uuid
   maritalStatus     MaritalStatus           @default(never_married) @map("marital_status")
@@ -78,6 +80,7 @@ model Profile {
 
   @@index([genderId, moderationStatus, isSearchable])
   @@index([regionId, nationalityId])
+  @@index([countryCode])
   // Частичный индекс под основной поиск. Постмодерация: видны и ожидающие проверки анкеты
   @@index([genderId, regionId], map: "profiles_search_idx", where: raw("(is_searchable AND (moderation_status = ANY (ARRAY['approved'::\"ProfileModerationStatus\", 'pending'::\"ProfileModerationStatus\", 'changes_requested'::\"ProfileModerationStatus\"])))"))
   @@map("profiles")

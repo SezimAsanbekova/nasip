@@ -33,6 +33,11 @@ const kg: Dictionary = {
     secondaryCta: "Кантип иштейт?",
     features: ["Исламдык баалуулуктар", "Коопсуз жана купуя", "Колдонууга ыңгайлуу"],
     meaning: "«Насип» — тагдыр, буйрук дегенди билдирет",
+    doorPhrases: [
+      { title: "Насип — бул тагдыр", sub: "жарыңызды табыңыз" },
+      { title: "«Биз силерди жуп жараттык»", sub: "Куран, 78-сүрө, 8-аят" },
+      { title: "Никах — үй-бүлөнүн башы", sub: "ата-эненин батасы менен" },
+    ],
     trust: [
       "Ар бир анкетаны модератор текшерет",
       "Сүрөттөр өз ара жактыргандан кийин гана ачылат",
@@ -219,6 +224,7 @@ const kg: Dictionary = {
     any: "Маанилүү эмес",
     labels: {
       firstName: "Аты",
+      countryCode: "Жашаган өлкөсү",
       regionId: "Облус",
       city: "Шаар же айыл",
       district: "Район",
@@ -257,6 +263,8 @@ const kg: Dictionary = {
     hints: {
       firstName: "Атыңыз гана — фамилияны жазбаңыз",
       city: "Мисалы: Бишкек, Кара-Балта, Беловодское а.",
+      cityAbroad: "Мисалы: Москва, Мюнхен, Стамбул",
+      cityOtherCountry: "Шаарды жана өлкөнү жазыңыз, мисалы: Вена, Австрия",
       district: "Мисалы: Аламүдүн району",
       otherPlaceholder: "Өз вариантыңызды жазыңыз",
       knownOption: "«{name}» тизмеде бар — аны белгиледик.",
@@ -283,6 +291,7 @@ const kg: Dictionary = {
       wifeWork: { yes: "Каршы эмесмин", after_children: "Балдар чоңойгондо", discuss: "Чогуу талкуулайбыз", no: "Каршымын" },
       education: { secondary: "Орто", vocational: "Орто кесиптик", higher: "Жогорку", postgraduate: "Магистратура / аспирантура", religious: "Диний" },
       employment: { employed: "Иштейм", self_employed: "Өз ишим", student: "Окуйм", not_working: "Иштебейм" },
+      countryCode: { KG: "Кыргызстан", KZ: "Казакстан", RU: "Россия", UZ: "Өзбекстан", TJ: "Тажикстан", TR: "Түркия", AE: "БАЭ", SA: "Сауд Арабиясы", KR: "Түштүк Корея", DE: "Германия", PL: "Польша", CZ: "Чехия", GB: "Улуу Британия", IT: "Италия", US: "АКШ", CA: "Канада", ZZ: "Башка өлкө" },
       languages: { ky: "Кыргызча", ru: "Орусча", uz: "Өзбекче", kk: "Казакча", en: "Англисче", tr: "Түркчө", ar: "Арабча", other: "Башка" },
       housing: { own: "Өз үйүм", with_parents: "Ата-энем менен", rent: "Ижарада" },
       prefReligiosity: { any: "Маанилүү эмес", five_times: "5 маал намаз окуйт", sometimes: "Жок дегенде кээде" },
@@ -374,7 +383,8 @@ const kg: Dictionary = {
       age: "Жашы",
       from: "...дан",
       to: "...га чейин",
-      region: "Аймак",
+      country: "Өлкө",
+      region: "Облус",
       nationality: "Улуту",
       marital: "Үй-бүлөлүк абалы",
       children: "Балдар",
@@ -576,6 +586,10 @@ const kg: Dictionary = {
     },
   },
   pwa: {
+    welcome: {
+      login: "Кирүү",
+      loginHint: "Анкетаңыз барбы?",
+    },
     offline: "Интернет жок — сакталган нуска көрсөтүлдү. Калганы тармак кайтканда ачылат.",
     install: {
       title: "Nasip тиркемеси",
@@ -1102,7 +1116,7 @@ const kg: Dictionary = {
   },
   cabinet: {
     meta: { title: "Жеке кабинет — Nasip" },
-    nav: { label: "Кабинеттин бөлүмдөрү", home: "Профиль", candidates: "Талапкерлер", likes: "Жактыруулар", chats: "Билдирүүлөр", wali: "Вали", wallet: "Капчык", notifications: "Билдирмелер", guardian: "Камкордугумдагылар", settings: "Жөндөөлөр" },
+    nav: { label: "Кабинеттин бөлүмдөрү", home: "Профиль", candidates: "Талапкерлер", likes: "Жактыруулар", chats: "Билдирүүлөр", wali: "Вали", wallet: "Капчык", notifications: "Билдирмелер", guardian: "Камкордугумдагылар", settings: "Жөндөөлөр", more: "Дагы" },
     logout: "Чыгуу",
     blocked: {
       title: "Аккаунтуңуз бөгөттөлдү",
@@ -1177,6 +1191,12 @@ const kg: Dictionary = {
       callsLocked: "Анкета жактырылгандан кийин жеткиликтүү",
       likesTitle: "Жаңы симпатиялар",
       likesNone: "Азырынча жок",
+      statLikes: "симпатия",
+      statCalls: "бүгүнкү чалуу",
+      statProfile: "анкета",
+      aboutTitle: "Өзүм жөнүндө",
+      addPhoto: "Кошуу",
+      pathNow: "азыр",
       pathTitle: "Никахка жол",
       path: ["Катталуу", "Анкета жана сүрөт", "Модератордун текшерүүсү", "Талапкерлер жана өз ара симпатия", "Чат жана видеочалуу", "Үй-бүлөлөрдүн таанышуусу"],
       done: "Даяр",

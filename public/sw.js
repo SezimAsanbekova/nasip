@@ -6,7 +6,8 @@
  * Кабинет, переписка, фото, /api — НЕ сохраняются никогда (личные данные).
  */
 
-const VERSION = "nasip-v1";
+// Новая версия — старая память у всех пользователей удаляется при обновлении
+const VERSION = "nasip-v2";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGES_CACHE = `${VERSION}-pages`;
 const OFFLINE_URL = "/offline.html";
@@ -14,8 +15,6 @@ const HOME_PAGES = ["/ru", "/kg"];
 /** Публичные страницы, которые можно открыть без интернета (если уже открывались) */
 const PUBLIC_PAGE = /^\/(ru|kg)(\/(rules|privacy|terms))?\/?$/;
 const PRECACHE = [OFFLINE_URL, "/icons/logo.svg", "/icons/icon-192.png", "/manifest.webmanifest"];
-/** В разработке (localhost) файлы сайта — всегда из сети, из памяти только без интернета */
-const DEV = self.location.hostname === "localhost" || self.location.hostname === "127.0.0.1";
 
 /** Файлы, на которые ссылается страница (стили, скрипты, шрифты из /_next/static) */
 function assetsOf(text) {
@@ -103,14 +102,11 @@ self.addEventListener("fetch", (event) => {
   // ---------- стили, скрипты, шрифты, иконки ----------
   const isStatic = url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname === OFFLINE_URL || /^\/(icon|apple-icon)/.test(url.pathname) || url.pathname === "/manifest.webmanifest";
   if (!isStatic) return;
+  // Всегда сначала из сети: в разработке файлы меняются под тем же именем,
+  // и старая копия из памяти ломала страницу. Из памяти — только без интернета.
   event.respondWith(
     (async () => {
       const store = await caches.open(STATIC_CACHE);
-      if (!DEV) {
-        // Файлы с хешем в имени не меняются — сначала из памяти
-        const hit = await store.match(request);
-        if (hit) return hit;
-      }
       try {
         const res = await fetch(request);
         if (cacheable(res)) void store.put(request, res.clone());
