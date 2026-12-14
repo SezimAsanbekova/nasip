@@ -22,9 +22,9 @@ function MatchRing({ value, label }: { value: number; label: string }) {
 }
 
 /** Карточка кандидата (ТЗ 3.8): крупное фото (у девушек — размытое до симпатии), имя и возраст поверх фото. */
-export function CandidateCardView({ c, href, t, marital, femaleCandidates }: { c: CandidateCard; href: string; t: Texts; marital: Record<string, string>; femaleCandidates: boolean }) {
+export function CandidateCardView({ c, href, t, marital }: { c: CandidateCard; href: string; t: Texts; marital: Record<string, string> }) {
   const place = [...new Set([c.city, c.region].filter((v): v is string => Boolean(v)))].join(", ");
-  const blurred = femaleCandidates && !c.matched;
+  const blurred = c.photosPrivate && !c.matched;
   const status = c.matched ? t.matched : c.likedMe ? t.likedMe : c.liked ? t.liked : null;
 
   return (

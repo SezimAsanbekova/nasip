@@ -9,6 +9,8 @@ import { BlockButton } from "@/components/cabinet/block-button";
 import { DeleteAccount } from "@/components/cabinet/deletion";
 import { InstallApp } from "@/components/cabinet/install-app";
 import { NotificationSettings } from "@/components/cabinet/notification-settings";
+import { PauseSettings } from "@/components/cabinet/pause-card";
+import { PhotoPrivacySettings } from "@/components/cabinet/photo-privacy";
 import { listBlocked } from "@/lib/dating/blocks";
 import { describeDevice } from "@/lib/device";
 import { vapidPublicKey } from "@/lib/notifications/dispatch";
@@ -28,7 +30,7 @@ function Verified({ label }: { label: string }) {
   );
 }
 
-async function Settings({ lang, t, tn, tb, td, tp }: { lang: Locale; t: Texts; tn: Dictionary["notifications"]["settings"]; tb: Dictionary["block"]; td: Dictionary["deletion"]; tp: Dictionary["pwa"]["install"] }) {
+async function Settings({ lang, t, tn, tb, td, tp, tz, tpp }: { lang: Locale; t: Texts; tn: Dictionary["notifications"]["settings"]; tb: Dictionary["block"]; td: Dictionary["deletion"]; tp: Dictionary["pwa"]["install"]; tz: Dictionary["pause"]; tpp: Dictionary["photoPrivacy"] }) {
   const user = await requireUser(lang);
   const now = new Date();
   const [account, sessions, prefs, blocked] = await Promise.all([getAccountSettings(user.id), listActiveSessions(user.id, now), notificationPrefs(user.id), listBlocked(user.id)]);
@@ -110,6 +112,19 @@ async function Settings({ lang, t, tn, tb, td, tp }: { lang: Locale; t: Texts; t
           </Card>
         )}
       </div>
+
+      {account.profile ? (
+        <Card title={tpp.title}>
+          <PhotoPrivacySettings female={account.profile.genderId === 2} blurred={account.profile.privacySettings?.photoVisibility === "blurred"} t={tpp} />
+        </Card>
+      ) : null}
+
+      {/* Пауза — только у тех, кто уже отправлял анкету */}
+      {account.profile && account.profile.currentVersion > 0 ? (
+        <Card title={tz.title}>
+          <PauseSettings pausedAt={account.profile.pausedAt} lang={lang} t={tz} />
+        </Card>
+      ) : null}
 
       <Card title={tp.title}>
         <InstallApp t={tp} />
@@ -198,7 +213,7 @@ export default async function CabinetSettingsPage({ params }: PageProps<"/[lang]
   const dict = await getDictionary(lang);
   return (
     <Suspense fallback={<PanelSkeleton />}>
-      <Settings lang={lang} t={dict.cabinet.settings} tn={dict.notifications.settings} tb={dict.block} td={dict.deletion} tp={dict.pwa.install} />
+      <Settings lang={lang} t={dict.cabinet.settings} tn={dict.notifications.settings} tb={dict.block} td={dict.deletion} tp={dict.pwa.install} tz={dict.pause} tpp={dict.photoPrivacy} />
     </Suspense>
   );
 }

@@ -61,6 +61,8 @@ model Profile {
   moderationStatus  ProfileModerationStatus @default(draft) @map("moderation_status")
   /// Скрывается сразу при запросе удаления, бане, по желанию пользователя.
   isSearchable      Boolean                 @default(false) @map("is_searchable")
+  /// Пауза по желанию пользователя: анкета скрыта из поиска, чаты с совпадениями работают.
+  pausedAt          DateTime?               @map("paused_at") @db.Timestamptz(6)
   isVerified        Boolean                 @default(false) @map("is_verified")
   hasPhoto          Boolean                 @default(false) @map("has_photo")
   currentVersion    Int                     @default(0) @map("current_version")

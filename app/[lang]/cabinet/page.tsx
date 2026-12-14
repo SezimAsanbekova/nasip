@@ -2,11 +2,14 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PanelSkeleton } from "@/components/admin/ui";
+import { PausedBanner } from "@/components/cabinet/pause-card";
+import { VerificationCard } from "@/components/cabinet/verification-card";
 import { ArrowRightIcon, CheckIcon, HeartIcon, ShieldCheckIcon } from "@/components/landing/icons";
 import { requireUser } from "@/lib/auth/user";
 import { getCabinetHome, getProfileOverview, type CabinetHome, type ProfileOverview } from "@/lib/cabinet";
 import { hasLocale, type Locale } from "@/lib/i18n/config";
 import { getDictionary, type Dictionary } from "@/lib/i18n/dictionaries";
+import { getVerificationState } from "@/lib/profile/verification";
 import { getSettingNumber } from "@/lib/settings";
 import { isWaliAccount } from "@/lib/wali/wali";
 
@@ -63,14 +66,6 @@ function LockIcon({ className = "" }: { className?: string }) {
   );
 }
 
-function PauseIcon({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" className={className} aria-hidden="true">
-      <path d="M9 6v12M15 6v12" />
-    </svg>
-  );
-}
-
 /** Цифра с подписью в шапке профиля (как «публикации / подписчики» в Instagram) */
 function Stat({ value, label, href }: { value: string | number; label: string; href?: string }) {
   const inner = (
@@ -92,10 +87,10 @@ function Stat({ value, label, href }: { value: string | number; label: string; h
  * Шапка профиля в стиле соцсетей: обложка с приветствием, круглое фото в цветном кольце,
  * имя, место, статус и три цифры. Это и есть «как вас видят кандидаты» — без лишнего текста.
  */
-function ProfileHeader({ p, t, home, greeting, editHref, likesHref, statusKey }: { p: ProfileOverview; t: Texts; home: CabinetHome; greeting: string; editHref: string; likesHref: string; statusKey: keyof Texts["status"] }) {
+function ProfileHeader({ p, t, home, greeting, editHref, likesHref, statusKey, pausedLabel }: { p: ProfileOverview; t: Texts; home: CabinetHome; greeting: string; editHref: string; likesHref: string; statusKey: keyof Texts["status"]; pausedLabel: string }) {
   const photo = p.photos.find((ph) => ph.status === "approved" && ph.isPrimary) ?? p.photos.find((ph) => ph.status === "approved") ?? p.photos[0];
   const place = [...new Set([p.city, p.region].filter((v): v is string => Boolean(v)).map((v) => v.trim()))].join(", ");
-  const live = p.visible && (p.status === "approved" || p.status === "pending");
+  const live = p.visible && !home.paused && (p.status === "approved" || p.status === "pending");
   return (
     <section className="overflow-hidden rounded-[2rem] bg-white shadow-[0_18px_45px_-28px_rgb(var(--shadow-tint)/0.55)] ring-1 ring-line">
       {/* Обложка */}
@@ -143,7 +138,7 @@ function ProfileHeader({ p, t, home, greeting, editHref, likesHref, statusKey }:
           ) : null}
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <span className={`h-2 w-2 rounded-full ${live ? "bg-emerald-500" : statusKey === "rejected" ? "bg-red-500" : "bg-amber-400"}`} />
-            <span className={live ? "text-emerald-700" : "text-navy/70"}>{t.status[statusKey]}</span>
+            <span className={live ? "text-emerald-700" : "text-navy/70"}>{home.paused ? pausedLabel : t.status[statusKey]}</span>
           </span>
         </div>
 
@@ -223,11 +218,11 @@ function Journey({ t, done }: { t: Texts; done: number }) {
   );
 }
 
-async function Profile({ lang, t, pf }: { lang: Locale; t: Texts; pf: ProfileTexts }) {
+async function Profile({ lang, t, pf, tz, tpp, tsc }: { lang: Locale; t: Texts; pf: ProfileTexts; tz: Dictionary["pause"]; tpp: Dictionary["photoPrivacy"]; tsc: Dictionary["selfieCheck"] }) {
   const user = await requireUser(lang);
   // У вали нет анкеты — его главная страница «Подопечные»
   if (await isWaliAccount(user.id)) redirect(`/${lang}/cabinet/guardian`);
-  const [p, home, slaHours] = await Promise.all([getProfileOverview(user.id, lang), getCabinetHome(user.id), getSettingNumber("profile_moderation_sla_hours")]);
+  const [p, home, slaHours, verification] = await Promise.all([getProfileOverview(user.id, lang), getCabinetHome(user.id), getSettingNumber("profile_moderation_sla_hours"), getVerificationState(user.id)]);
   if (!p) notFound();
   const statusKey = p.status === "pending" && !p.visible ? "pendingHidden" : p.status;
   const editHref = `/${lang}/cabinet/profile`;
@@ -235,11 +230,12 @@ async function Profile({ lang, t, pf }: { lang: Locale; t: Texts; pf: ProfileTex
   const done = 1 + (p.submitted && p.photos.length ? 1 : 0) + (p.status === "approved" ? 1 : 0) + (home.hasMatch ? 1 : 0) + (home.hasCall ? 1 : 0);
   // Плашка со статусом — только когда нужно что-то знать или сделать (одобрена — достаточно точки в шапке)
   const showStatus = p.submitted && (p.status !== "approved" || p.remark);
-  const icons = [ShieldCheckIcon, LockIcon, PauseIcon];
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      <ProfileHeader p={p} t={t} home={home} greeting={fill(t.greeting, { name: user.firstName ?? p.firstName })} editHref={editHref} likesHref={`/${lang}/cabinet/likes`} statusKey={statusKey} />
+      <ProfileHeader p={p} t={t} home={home} greeting={fill(t.greeting, { name: user.firstName ?? p.firstName })} editHref={editHref} likesHref={`/${lang}/cabinet/likes`} statusKey={statusKey} pausedLabel={tz.badge} />
+
+      {home.paused ? <PausedBanner t={tz} /> : null}
 
       {!p.submitted ? (
         // Анкета ещё не отправлена — главное действие на странице
@@ -300,7 +296,7 @@ async function Profile({ lang, t, pf }: { lang: Locale; t: Texts; pf: ProfileTex
             </ul>
             <p className="mt-3 flex items-start gap-1.5 text-xs text-muted">
               <LockIcon className="mt-px h-3.5 w-3.5 shrink-0" />
-              {p.genderId === 2 ? pf.photos.privacy : pf.photos.privacyMale}
+              {p.genderId === 2 ? pf.photos.privacy : p.photosBlurred ? tpp.homeOn : pf.photos.privacyMale}
             </p>
           </section>
         </div>
@@ -308,24 +304,7 @@ async function Profile({ lang, t, pf }: { lang: Locale; t: Texts; pf: ProfileTex
         <aside className="space-y-4 sm:space-y-5">
           <Journey t={t} done={done} />
 
-          {/* Скоро — компактно, без длинных описаний */}
-          <section className="rounded-[1.75rem] bg-white p-5 ring-1 ring-line sm:p-6">
-            <h2 className="text-xs font-bold tracking-wider text-muted uppercase">{t.moreTitle}</h2>
-            <ul className="mt-3 grid grid-cols-3 gap-2">
-              {t.more.map((item, i) => {
-                const Icon = icons[i] ?? CheckIcon;
-                return (
-                  <li key={item.title} className="flex flex-col items-center gap-1.5 rounded-2xl bg-cream/70 px-2 py-3 text-center ring-1 ring-line" title={item.text}>
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blush text-rose">
-                      <Icon className="h-4.5 w-4.5" strokeWidth={2} />
-                    </span>
-                    <span className="text-[0.72rem] leading-tight font-semibold text-navy">{item.title}</span>
-                    <span className="rounded-full bg-white px-1.5 py-px text-[0.6rem] font-bold text-muted ring-1 ring-line">{t.soon}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          <VerificationCard state={verification.kind === "pending" ? { kind: "pending" } : verification} t={tsc} camera={pf.photos} />
         </aside>
       </div>
     </div>
@@ -338,7 +317,7 @@ export default async function CabinetProfilePage({ params }: PageProps<"/[lang]/
   const dict = await getDictionary(lang);
   return (
     <Suspense fallback={<PanelSkeleton />}>
-      <Profile lang={lang} t={dict.cabinet.home} pf={dict.profileForm} />
+      <Profile lang={lang} t={dict.cabinet.home} pf={dict.profileForm} tz={dict.pause} tpp={dict.photoPrivacy} tsc={dict.selfieCheck} />
     </Suspense>
   );
 }

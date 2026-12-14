@@ -1,5 +1,6 @@
 import "server-only";
 
+import { photosPrivate, PRIVACY_SELECT } from "@/lib/profile/privacy";
 import { ageFrom } from "@/lib/cabinet";
 import { prisma } from "@/lib/prisma";
 import { visibleTo, type Viewer } from "./candidates";
@@ -19,6 +20,7 @@ const PERSON_SELECT = {
   city: true,
   genderId: true,
   isVerified: true,
+  privacySettings: PRIVACY_SELECT,
   user: { select: { dateOfBirth: true } },
   region: { select: { translations: { select: { languageCode: true, name: true } } } },
   photos: { where: { deletedAt: null, status: "approved" as const }, orderBy: [{ isPrimary: "desc" as const }, { sortOrder: "asc" as const }], take: 1, select: { id: true } },
@@ -111,8 +113,8 @@ export async function listLikes(viewer: Viewer, userId: string, tab: LikesTab, l
         place: [...new Set([p.city, region].filter((v): v is string => Boolean(v)))].join(", ") || null,
         isVerified: p.isVerified,
         photoId: p.photos[0]?.id ?? null,
-        // Фото девушек открываются только при взаимной симпатии
-        blurred: p.genderId === 2 && !matchedWith.has(p.userId),
+        // Фото девушек (и мужчин, кто так выбрал) открываются только при взаимной симпатии
+        blurred: photosPrivate(p.genderId, p.privacySettings) && !matchedWith.has(p.userId),
         message: r.message,
         at: r.at,
         state: r.state,

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { photosPrivate, PRIVACY_SELECT } from "@/lib/profile/privacy";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { ageFrom } from "@/lib/cabinet";
 import { prisma } from "@/lib/prisma";
@@ -99,6 +100,7 @@ export async function getViewer(userId: string) {
       childrenCount: true,
       religiousPractice: true,
       isSearchable: true,
+      pausedAt: true,
       moderationStatus: true,
       user: { select: { dateOfBirth: true } },
       preferences: PREF_SELECT,
@@ -108,18 +110,33 @@ export async function getViewer(userId: string) {
   return {
     ...profile,
     age: ageFrom(profile.user.dateOfBirth),
+    /** На паузе: анкета скрыта, листать кандидатов нельзя (чтобы не было «невидимых» наблюдателей) */
+    paused: profile.pausedAt !== null,
+    /** Анкета опубликована (пауза не в счёт) — можно смотреть анкеты и фото своих совпадений */
+    active: profile.isSearchable && (VISIBLE as readonly string[]).includes(profile.moderationStatus),
     // Видеть кандидатов может тот, чья анкета сама видна (ТЗ 2.1: «Активный пользователь»)
-    canBrowse: profile.isSearchable && (VISIBLE as readonly string[]).includes(profile.moderationStatus),
+    canBrowse: profile.isSearchable && profile.pausedAt === null && (VISIBLE as readonly string[]).includes(profile.moderationStatus),
   };
 }
 
 export type Viewer = NonNullable<Awaited<ReturnType<typeof getViewer>>>;
 
 /** Базовое условие «этого человека можно показать этому зрителю» — и для списка, и для анкеты, и для фото. */
-export function visibleTo(viewer: { id: string; userId: string; genderId: number }): Prisma.ProfileWhereInput {
+export function visibleTo(viewer: { id: string; userId: string; genderId: number; paused?: boolean }): Prisma.ProfileWhereInput {
+  // С кем есть взаимная симпатия — тех видно и во время паузы (чат, анкета, аватар)
+  const matched: Prisma.ProfileWhereInput = {
+    user: {
+      OR: [
+        { matchesAsUserOne: { some: { userTwoId: viewer.userId, status: "active" } } },
+        { matchesAsUserTwo: { some: { userOneId: viewer.userId, status: "active" } } },
+      ],
+    },
+  };
   return {
     genderId: viewer.genderId === FEMALE ? 1 : FEMALE,
     isSearchable: true,
+    // Зритель на паузе видит только совпадения; анкета на паузе видна только совпадениям
+    AND: [viewer.paused ? matched : { OR: [{ pausedAt: null }, matched] }],
     moderationStatus: { in: [...VISIBLE] },
     userId: { not: viewer.userId },
     user: {
@@ -151,6 +168,8 @@ const CARD_SELECT = {
   nationality: { select: { code: true, translations: { select: { languageCode: true, name: true } } } },
   photos: { where: { deletedAt: null, status: "approved" }, orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }], take: 1, select: { id: true } },
   preferences: PREF_SELECT,
+  genderId: true,
+  privacySettings: PRIVACY_SELECT,
 } satisfies Prisma.ProfileSelect;
 
 /** Дата рождения для возраста «от–до» по времени Бишкека. */
@@ -172,7 +191,8 @@ export async function listCandidates(viewer: Viewer, userId: string, f: Candidat
   const hiddenIds = new Set(hidden.map((x) => x.targetUserId));
   const matchedIds = new Set(matches.map((m) => (m.userOneId === userId ? m.userTwoId : m.userOneId)));
 
-  const and: Prisma.ProfileWhereInput[] = [visibleTo({ id: viewer.id, userId, genderId: viewer.genderId })];
+  // В подборке анкет на паузе нет совсем, даже совпадений
+  const and: Prisma.ProfileWhereInput[] = [visibleTo({ id: viewer.id, userId, genderId: viewer.genderId }), { pausedAt: null }];
   if (f.view === "favorites") and.push({ userId: { in: [...favoriteIds] } });
   else if (f.view === "hidden") and.push({ userId: { in: [...hiddenIds] } });
   else and.push({ userId: { notIn: [...hiddenIds] } });
@@ -220,6 +240,8 @@ export async function listCandidates(viewer: Viewer, userId: string, f: Candidat
       favorite: favoriteIds.has(r.userId),
       hidden: hiddenIds.has(r.userId),
       matched: matchedIds.has(r.userId),
+      /** Фото размыты до взаимной симпатии (женщины — всегда, мужчины — по своему выбору) */
+      photosPrivate: photosPrivate(r.genderId, r.privacySettings),
       liked: Boolean(sent),
       likedMe: received?.status === "pending",
     };
@@ -262,7 +284,6 @@ const DETAIL_SELECT = {
   housing: true,
   aboutMe: true,
   interests: true,
-  genderId: true,
   photos: { where: { deletedAt: null, status: "approved" }, orderBy: [{ isPrimary: "desc" }, { sortOrder: "asc" }], select: { id: true } },
 } satisfies Prisma.ProfileSelect;
 
@@ -292,7 +313,7 @@ export async function getProfileDetail(userId: string, lang: string): Promise<Pr
 /** Анкета кандидата целиком (только опубликованные данные и одобренные фото). */
 export async function getCandidate(viewer: Viewer, userId: string, profileId: string, lang: string) {
   const profile = await prisma.profile.findFirst({
-    where: { AND: [{ id: profileId }, visibleTo({ id: viewer.id, userId, genderId: viewer.genderId })] },
+    where: { AND: [{ id: profileId }, visibleTo({ id: viewer.id, userId, genderId: viewer.genderId, paused: viewer.paused })] },
     select: DETAIL_SELECT,
   });
   if (!profile) return null;

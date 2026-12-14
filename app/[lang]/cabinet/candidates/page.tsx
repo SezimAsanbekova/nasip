@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PausedScreen } from "@/components/cabinet/pause-card";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -81,6 +82,7 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
   const viewer = await getViewer(user.id);
   const base = `/${lang}/cabinet/candidates`;
 
+  if (viewer?.paused) return <PausedScreen t={dict.pause} />;
   if (!viewer?.canBrowse) {
     return (
       <section className="rounded-3xl border border-line bg-white p-8 text-center">
@@ -195,7 +197,7 @@ async function Candidates({ lang, dict, searchParams }: { lang: Locale; dict: Di
         <ul className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
           {cards.map((c) => (
             <li key={c.profileId}>
-              <CandidateCardView c={c} href={`${base}/${c.profileId}`} t={t} marital={pf.options.maritalStatus} femaleCandidates={femaleCandidates} />
+              <CandidateCardView c={c} href={`${base}/${c.profileId}`} t={t} marital={pf.options.maritalStatus} />
             </li>
           ))}
         </ul>

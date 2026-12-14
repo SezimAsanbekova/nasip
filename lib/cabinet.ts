@@ -12,7 +12,7 @@ export async function getCabinetHome(userId: string) {
   const [profile, callLimit, usage, newLikes, matches, calls] = await Promise.all([
     prisma.profile.findUnique({
       where: { userId },
-      select: { moderationStatus: true, completionPercent: true, isSearchable: true, hasPhoto: true, approvedAt: true },
+      select: { moderationStatus: true, completionPercent: true, isSearchable: true, hasPhoto: true, approvedAt: true, pausedAt: true },
     }),
     getSettingNumber("daily_video_calls_limit"),
     prisma.videoCallDailyUsage.findUnique({ where: { userId_usageDate: { userId, usageDate: bishkekToday() } }, select: { distinctPartnersCount: true } }),
@@ -26,6 +26,7 @@ export async function getCabinetHome(userId: string) {
     profileStatus: profile?.moderationStatus ?? "draft",
     /** Анкету видят кандидаты (постмодерация: сразу после отправки) */
     visible: profile?.isSearchable ?? false,
+    paused: profile?.pausedAt != null,
     completion: profile?.completionPercent ?? 0,
     hasPhoto: profile?.hasPhoto ?? false,
     callsLeft: Math.max(limit - (usage?.distinctPartnersCount ?? 0), 0),
@@ -50,7 +51,7 @@ export async function listActiveSessions(userId: string, now: Date) {
 export async function getAccountSettings(userId: string) {
   return prisma.user.findUniqueOrThrow({
     where: { id: userId },
-    select: { phone: true, email: true, preferredLanguageCode: true, passwordChangedAt: true, phoneVerifiedAt: true, emailVerifiedAt: true },
+    select: { phone: true, email: true, preferredLanguageCode: true, passwordChangedAt: true, phoneVerifiedAt: true, emailVerifiedAt: true, profile: { select: { pausedAt: true, currentVersion: true, genderId: true, privacySettings: { select: { photoVisibility: true } } } } },
   });
 }
 
@@ -84,6 +85,7 @@ export async function getProfileOverview(userId: string, lang: string) {
       aboutMe: true,
       isVerified: true,
       isSearchable: true,
+      privacySettings: { select: { photoVisibility: true } },
       moderationStatus: true,
       completionPercent: true,
       approvedAt: true,
@@ -113,6 +115,8 @@ export async function getProfileOverview(userId: string, lang: string) {
     maritalStatus: profile.maritalStatus,
     aboutMe: profile.aboutMe,
     isVerified: profile.isVerified,
+    /** Мужчина включил размытие фото до взаимной симпатии */
+    photosBlurred: profile.privacySettings?.photoVisibility === "blurred",
     visible: profile.isSearchable,
     status: profile.moderationStatus,
     /** Анкету ни разу не отправляли — показываем приглашение заполнить */

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { photosPrivate } from "@/lib/profile/privacy";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -48,7 +49,7 @@ async function Candidate({ lang, dict, params }: { lang: Locale; dict: Dictionar
 
   const user = await requireUser(lang);
   const viewer = await getViewer(user.id);
-  if (!viewer?.canBrowse || !UUID_RE.test(id)) notFound();
+  if (!viewer?.active || !UUID_RE.test(id)) notFound();
   const c = await getCandidate(viewer, user.id, id, lang);
   if (!c) {
     return <p className="rounded-3xl border border-line bg-white px-6 py-10 text-center text-muted">{t.notFound}</p>;
@@ -59,7 +60,7 @@ async function Candidate({ lang, dict, params }: { lang: Locale; dict: Dictionar
       lang={lang}
       dict={dict}
       c={c}
-      blurred={c.genderId === 2 && !c.matched}
+      blurred={photosPrivate(c.genderId, c.privacySettings) && !c.matched}
       match={{ value: c.match, fitsMe: c.fitsMe, fitsThem: c.fitsThem }}
       actions={
         <CandidateActions

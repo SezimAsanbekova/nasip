@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PausedScreen } from "@/components/cabinet/pause-card";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -47,6 +48,7 @@ async function Likes({ lang, dict, searchParams }: { lang: Locale; dict: Diction
   const viewer = await getViewer(user.id);
   const base = `/${lang}/cabinet/likes`;
 
+  if (viewer?.paused) return <PausedScreen t={dict.pause} />;
   if (!viewer?.canBrowse) {
     const tc = dict.candidates.locked;
     return (
