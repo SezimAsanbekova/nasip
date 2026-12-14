@@ -60,14 +60,16 @@ export function PasswordInput({
   invalid,
   describedBy,
   minLength,
+  ...rest
 }: {
   id: string;
   name: string;
-  autoComplete: "current-password" | "new-password";
+  autoComplete: "current-password" | "new-password" | "off";
   labels: { show: string; hide: string };
   invalid?: boolean;
   describedBy?: string;
   minLength?: number;
+  [key: string]: any;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -83,6 +85,7 @@ export function PasswordInput({
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         className={`${authInputClass} pr-12`}
+        {...rest}
       />
       <button
         type="button"

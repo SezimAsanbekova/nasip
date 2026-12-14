@@ -105,7 +105,7 @@ export function LoginForm({
       <p className="mt-2 leading-relaxed text-muted">{t.subtitle}</p>
       {top}
 
-      <form action={formAction} className={`${top ? "mt-6" : "mt-7"} space-y-5`}>
+      <form action={formAction} className={`${top ? "mt-6" : "mt-7"} space-y-5`} autoComplete="off" data-form-type="other">
         <input type="hidden" name="intent" value="credentials" />
         <div>
           <label htmlFor="admin-email" className="mb-2 block text-sm font-semibold text-navy">
@@ -137,10 +137,12 @@ export function LoginForm({
           <PasswordInput
             id="admin-password"
             name="password"
-            autoComplete="current-password"
+            autoComplete="off"
             labels={{ show: t.showPassword, hide: t.hidePassword }}
             invalid={state.error === "invalid_credentials"}
             describedBy={error ? errorId : undefined}
+            data-lpignore="true"
+            data-form-type="other"
           />
         </div>
 

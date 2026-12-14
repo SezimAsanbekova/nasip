@@ -46,6 +46,9 @@ export const ArrowRightIcon = (p: IconProps) => (
 export const PlusIcon = (p: IconProps) => (
   <Base {...p}><path d="M12 5v14M5 12h14" /></Base>
 );
+export const XIcon = (p: IconProps) => (
+  <Base {...p}><path d="M18 6 6 18M6 6l12 12" /></Base>
+);
 export const HeartIcon = (p: IconProps) => (
   <Base {...p}><path d="M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.3 0 5.6 3.1 4.4 6.6-1.7 4.8-9.2 9.4-9.2 9.4Z" /></Base>
 );

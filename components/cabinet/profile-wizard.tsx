@@ -9,6 +9,9 @@ import { AlertIcon, ArrowRightIcon, CheckIcon, PlusIcon } from "@/components/lan
 import { Select } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CameraCapture } from "./camera-capture";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import { NumberStepper } from "@/components/ui/number-stepper";
+import { TagInput } from "@/components/ui/tag-input";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
 import { firstStepWithError, LIMITS, nameVariants, OPTIONS, splitKnownOptions, STEPS, hasContacts, type FieldErrors, type ProfileData, type StepKey } from "@/lib/profile/fields";
 
@@ -372,9 +375,9 @@ function BasicStep({ data, set, err, t, regions, nationalities }: StepProps & { 
       </div>
       {/* Страна: в Кыргызстане — область, город и район; за границей — только город */}
       <Field label={L.countryCode} required htmlFor="pf-country" error={err("countryCode")} t={t}>
-        <Select
+        <SearchableSelect
           id="pf-country"
-          defaultValue={home ? HOME_COUNTRY : data.countryCode}
+          value={home ? HOME_COUNTRY : data.countryCode || HOME_COUNTRY}
           onChange={(v) => {
             set("countryCode", v || HOME_COUNTRY);
             if (v !== HOME_COUNTRY) {
@@ -382,7 +385,7 @@ function BasicStep({ data, set, err, t, regions, nationalities }: StepProps & { 
               set("district", null);
             }
           }}
-          className={`${authInputClass} py-3`}
+          placeholder={t.choose || "Выберите или найдите..."}
           options={COUNTRIES.map((c) => ({ value: c, label: t.options.countryCode[c] }))}
         />
       </Field>
@@ -430,7 +433,14 @@ function FamilyStep({ data, set, err, t }: StepProps) {
       {hasChildren === "yes" ? (
         <div className="grid gap-5 rounded-2xl bg-blush/50 p-4 sm:grid-cols-2">
           <Field label={t.hints.childrenCount} htmlFor="pf-kids" t={t}>
-            <input id="pf-kids" type="number" inputMode="numeric" min={1} max={LIMITS.childrenCount[1]} value={data.childrenCount ?? 1} onChange={(e) => set("childrenCount", Math.max(1, toInt(e.target.value) ?? 1))} className={authInputClass} />
+            <NumberStepper
+              id="pf-kids"
+              value={data.childrenCount ?? 1}
+              onChange={(v) => set("childrenCount", v)}
+              min={1}
+              max={LIMITS.childrenCount[1]}
+              label={t.hints.childrenCount}
+            />
           </Field>
           <Field label={L.childrenLiveTogether} t={t}>
             <Chips name="kids-live" options={["yes", "no"] as const} value={data.childrenLiveTogether === undefined || data.childrenLiveTogether === null ? null : data.childrenLiveTogether ? "yes" : "no"} onChange={(v) => set("childrenLiveTogether", v === "yes")} labels={t.options.yesNo} />
@@ -515,14 +525,21 @@ function WorkStep({ data, set, err, t }: StepProps) {
         <Chips name="employment" options={OPTIONS.employment} value={data.employment as never} onChange={(v) => set("employment", v)} labels={t.options.employment} />
       </Field>
       <Field label={L.languages} t={t}>
-        <MultiChips options={optionList("languages", t.options.languages)} value={data.languages ?? []} onChange={(v) => set("languages", v)} />
-        {data.languages?.includes("other") ? <OtherInput id="pf-lang-other" value={data.languagesOther} onChange={(v) => set("languagesOther", v)} onBlur={checkLanguages} notice={notice} label={L.languagesOther} placeholder={t.hints.languagesOther} error={err("languagesOther")} /> : null}
-        {notice && !data.languages?.includes("other") ? (
-          <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-700" role="status">
-            <CheckIcon className="h-3.5 w-3.5" strokeWidth={3} />
-            {notice}
-          </p>
-        ) : null}
+        <TagInput
+          options={optionList("languages", t.options.languages)}
+          value={data.languages ?? []}
+          onChange={(v) => set("languages", v)}
+          placeholder="Найдите язык или добавьте свой..."
+          allowCustom={false}
+          otherId="other"
+          otherValue={data.languagesOther}
+          onOtherChange={(v) => {
+            set("languagesOther", v);
+            // Автопроверка при изменении
+            setTimeout(() => checkLanguages(), 500);
+          }}
+          addButtonText="Добавить другой язык"
+        />
       </Field>
       <Field label={L.housing} t={t}>
         <Chips name="housing" options={OPTIONS.housing} value={data.housing as never} onChange={(v) => set("housing", v)} labels={t.options.housing} />

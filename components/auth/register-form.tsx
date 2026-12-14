@@ -120,7 +120,7 @@ export function RegisterForm({
       {googleButton}
 
       {/* key: после ответа сервера форма пересоздаётся с введёнными значениями */}
-      <form action={formAction} className={`${googleButton ? "mt-6" : "mt-7"} space-y-5`} key={JSON.stringify(v)}>
+      <form action={formAction} className={`${googleButton ? "mt-6" : "mt-7"} space-y-5`} key={JSON.stringify(v)} autoComplete="off" data-form-type="other">
         <input type="hidden" name="intent" value={google ? "google" : "register"} />
 
         <div className="grid gap-5 sm:grid-cols-2">
@@ -200,11 +200,11 @@ export function RegisterForm({
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
                 <FieldLabel htmlFor="reg-password">{t.password}</FieldLabel>
-                <PasswordInput id="reg-password" name="password" autoComplete="new-password" labels={passwordLabels} invalid={invalid("password")} describedBy={describe("password")} />
+                <PasswordInput id="reg-password" name="password" autoComplete="off" labels={passwordLabels} invalid={invalid("password")} describedBy={describe("password")} data-lpignore="true" data-form-type="other" />
               </div>
               <div>
                 <FieldLabel htmlFor="reg-password2">{t.password2}</FieldLabel>
-                <PasswordInput id="reg-password2" name="password2" autoComplete="new-password" labels={passwordLabels} invalid={invalid("password2")} describedBy={describe("password2")} />
+                <PasswordInput id="reg-password2" name="password2" autoComplete="off" labels={passwordLabels} invalid={invalid("password2")} describedBy={describe("password2")} data-lpignore="true" data-form-type="other" />
               </div>
             </div>
           </>

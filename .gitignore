@@ -45,3 +45,6 @@ next-env.d.ts
 
 !.env.example
 /storage
+
+# Admin credentials
+ADMIN_CREDENTIALS.txt
