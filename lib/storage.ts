@@ -2,23 +2,43 @@ import "server-only";
 
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { del, get, put } from "@vercel/blob";
 
 /**
  * Приватное хранилище фото и документов (ТЗ 5.1). Файлы никогда не отдаются
  * напрямую — только через route handler после проверки прав.
- * Сейчас — локальная папка (STORAGE_DIR, по умолчанию ./storage); для продакшена
- * этот модуль заменяется S3-драйвером с тем же интерфейсом.
+ *
+ * Два драйвера с одним интерфейсом:
+ *  - Vercel Blob (закрытый доступ, access: "private") — если задан BLOB_READ_WRITE_TOKEN (Vercel);
+ *  - локальная папка STORAGE_DIR (по умолчанию ./storage) — для разработки на компьютере.
+ * Ключ (storage_key в БД) одинаковый в обоих: в Blob это путь файла.
  */
+const useBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 const ROOT = path.resolve(process.env.STORAGE_DIR ?? "storage");
+
+function validKey(key: string) {
+  return /^[\w\-./]+$/.test(key) && !key.includes("..") && !key.startsWith("/");
+}
 
 /** Ключ → путь внутри ROOT. Ключи с «..», абсолютные пути и т.п. отклоняются. */
 function resolveKey(key: string): string | null {
-  if (!/^[\w\-./]+$/.test(key) || key.includes("..")) return null;
+  if (!validKey(key)) return null;
   const full = path.resolve(ROOT, key);
   return full.startsWith(ROOT + path.sep) ? full : null;
 }
 
 export async function readObject(key: string): Promise<Buffer | null> {
+  if (useBlob) {
+    if (!validKey(key)) return null;
+    try {
+      const res = await get(key, { access: "private" });
+      if (!res || res.statusCode !== 200) return null;
+      return Buffer.from(await new Response(res.stream).arrayBuffer());
+    } catch (error) {
+      console.error("[storage] blob read failed", key, error);
+      return null;
+    }
+  }
   const file = resolveKey(key);
   if (!file) return null;
   try {
@@ -29,6 +49,11 @@ export async function readObject(key: string): Promise<Buffer | null> {
 }
 
 export async function writeObject(key: string, data: Buffer): Promise<void> {
+  if (useBlob) {
+    if (!validKey(key)) throw new Error(`invalid storage key: ${key}`);
+    await put(key, data, { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: sniffImageType(data) ?? "application/octet-stream" });
+    return;
+  }
   const file = resolveKey(key);
   if (!file) throw new Error(`invalid storage key: ${key}`);
   await mkdir(path.dirname(file), { recursive: true });
@@ -36,6 +61,15 @@ export async function writeObject(key: string, data: Buffer): Promise<void> {
 }
 
 export async function deleteObject(key: string): Promise<void> {
+  if (useBlob) {
+    if (!validKey(key)) return;
+    try {
+      await del(key);
+    } catch (error) {
+      console.error("[storage] blob delete failed", key, error);
+    }
+    return;
+  }
   const file = resolveKey(key);
   if (file) await rm(file, { force: true });
 }

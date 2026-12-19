@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { acceptCallAction, hangUpAction } from "@/app/[lang]/cabinet/calls/actions";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
+import { startRingtone, unlockSound } from "@/lib/sound";
 import { PhoneDownIcon, VideoIcon } from "./call-icons";
 
 type Texts = Dictionary["calls"];
@@ -14,37 +15,9 @@ type Calls = {
   ward: { id: string; ward: string; other: string; joined: boolean }[];
 };
 
-/** Мягкий сигнал входящего звонка (если браузер разрешит звук). */
+/** Мелодия и вибрация входящего звонка, пока показано окно «Ответить / Отклонить». */
 function useRingtone(on: boolean) {
-  useEffect(() => {
-    if (!on) return;
-    let ctx: AudioContext | null = null;
-    try {
-      ctx = new AudioContext();
-    } catch {
-      return;
-    }
-    const ring = () => {
-      if (!ctx || ctx.state === "closed") return;
-      [0, 0.25].forEach((d) => {
-        const o = ctx!.createOscillator();
-        const g = ctx!.createGain();
-        o.frequency.value = 660;
-        g.gain.setValueAtTime(0.0001, ctx!.currentTime + d);
-        g.gain.exponentialRampToValueAtTime(0.12, ctx!.currentTime + d + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, ctx!.currentTime + d + 0.2);
-        o.connect(g).connect(ctx!.destination);
-        o.start(ctx!.currentTime + d);
-        o.stop(ctx!.currentTime + d + 0.22);
-      });
-    };
-    ring();
-    const timer = setInterval(ring, 2000);
-    return () => {
-      clearInterval(timer);
-      void ctx?.close();
-    };
-  }, [on]);
+  useEffect(() => (on ? startRingtone() : undefined), [on]);
 }
 
 /**
@@ -59,6 +32,9 @@ export function CallWatcher({ lang, t }: { lang: string; t: Texts }) {
   const [pending, start] = useTransition();
   const busy = useRef(false);
   const onCallPage = pathname.includes("/cabinet/calls/");
+
+  // Звук разблокируется первым касанием страницы — тогда мелодия звонка не будет заглушена
+  useEffect(() => unlockSound(), []);
 
   useEffect(() => {
     let stop = false;

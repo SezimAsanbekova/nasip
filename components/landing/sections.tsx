@@ -338,6 +338,7 @@ export function Footer({ lang, dict }: { lang: Locale; dict: Dictionary["footer"
     { href: `/${lang}/rules`, label: dict.links.rules },
     { href: `/${lang}/privacy`, label: dict.links.privacy },
     { href: `/${lang}/terms`, label: dict.links.terms },
+    { href: `/${lang}/offer`, label: dict.links.offer },
     { href: `/${lang}/support`, label: dict.links.support },
   ];
   return (

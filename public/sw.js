@@ -139,6 +139,8 @@ self.addEventListener("push", (event) => {
         tag: data.tag || undefined,
         renotify: Boolean(data.call),
         requireInteraction: Boolean(data.call),
+        // Android: звонок — длинная вибрация, остальное — короткая (iPhone вибрацию задаёт сам)
+        vibrate: data.call ? [600, 300, 600, 300, 600, 300, 600] : [200],
         data: { url: data.url || "/" },
       });
     })(),

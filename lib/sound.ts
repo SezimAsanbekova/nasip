@@ -52,6 +52,40 @@ function tone(freq: number, start: number, length: number, volume: number) {
   o.stop(t + length + 0.02);
 }
 
+/**
+ * Входящий звонок: мелодия «дзынь-дзынь» каждые 3 секунды + вибрация (Android; iPhone вибрацию сайтам не даёт).
+ * Звучит всегда, даже если «Звук на сайте» выключен — звонок пропускать нельзя.
+ * Использует общий AudioContext, разблокированный первым касанием, — новый контекст телефон бы заглушил.
+ * Возвращает функцию «остановить».
+ */
+export function startRingtone() {
+  if (typeof window === "undefined") return () => {};
+  const vibrate = (p: number[] | number) => {
+    try {
+      navigator.vibrate?.(p);
+    } catch {
+      // нет вибрации
+    }
+  };
+  const ring = () => {
+    if (ctx && ctx.state === "suspended") void ctx.resume();
+    if (ctx && ctx.state === "running") {
+      // Двойной звонок, как у телефона: два тона вместе, дважды
+      for (const d of [0, 0.45]) {
+        tone(440, d, 0.38, 0.22);
+        tone(480, d, 0.38, 0.22);
+      }
+    }
+    vibrate([500, 250, 500]);
+  };
+  ring();
+  const timer = setInterval(ring, 3000);
+  return () => {
+    clearInterval(timer);
+    vibrate(0);
+  };
+}
+
 /** «Динь-дилинь» — новое сообщение; мягкий одиночный — уведомление */
 export function playSound(kind: "message" | "notification" = "message") {
   if (!soundEnabled() || !ctx || ctx.state !== "running") return;

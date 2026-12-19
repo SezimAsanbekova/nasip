@@ -13,6 +13,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { NumberStepper } from "@/components/ui/number-stepper";
 import { TagInput } from "@/components/ui/tag-input";
 import type { Dictionary } from "@/lib/i18n/dictionaries/ru";
+import { shrinkImage } from "@/lib/image-compress";
 import { firstStepWithError, LIMITS, nameVariants, OPTIONS, splitKnownOptions, STEPS, hasContacts, type FieldErrors, type ProfileData, type StepKey } from "@/lib/profile/fields";
 
 /** Мастер анкеты (ТЗ 3.4): 5 шагов анкеты + фото, автосохранение черновика, отправка на модерацию. */
@@ -641,11 +642,14 @@ function PhotosStep({ photos, setPhotos, t, female }: { photos: Photo[]; setPhot
     void fetch("/api/auth/refresh", { method: "POST" }).then((r) => r.ok && setImageVersion((v) => v + 1));
   };
 
-  const upload = async (file: File) => {
+  const upload = async (original: File) => {
     setError(null);
-    if (file.size > MAX_BYTES) return setError(tp.errors.size);
+    if (original.size > MAX_BYTES * 3) return setError(tp.errors.size);
     setUploading(true);
     try {
+      // Большое фото с телефона — уменьшаем в браузере (хостинг не принимает запросы больше 4,5 МБ)
+      const file = await shrinkImage(original);
+      if (file.size > MAX_BYTES) return setError(tp.errors.size);
       const body = new FormData();
       body.append("file", file);
       const response = await fetchWithRefresh("/api/cabinet/photos", { method: "POST", body });

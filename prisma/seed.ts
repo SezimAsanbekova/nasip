@@ -68,6 +68,8 @@ type Setting = {
 
 const SETTINGS: Setting[] = [
   { key: "minimum_age", value: 18, type: "integer", description: "Минимальный возраст доступа к знакомствам" },
+  { key: "support_email", value: "", type: "string", description: "E-mail поддержки на странице «Поддержка» (пусто — не показывается)" },
+  { key: "support_telegram", value: "", type: "string", description: "Telegram поддержки: @имя или ссылка t.me (пусто — не показывается)" },
   { key: "daily_likes_limit", value: 50, type: "integer", description: "Симпатий в сутки (предложение)" },
   { key: "daily_video_calls_limit", value: 5, type: "integer", description: "Разных собеседников по видео в сутки" },
   { key: "video_call_per_partner_daily_limit", value: 1, type: "integer", description: "Звонков одному собеседнику в сутки" },
@@ -238,13 +240,15 @@ const REJECTION_REASONS: { code: string; entities: ReasonEntity[]; ru: string; k
 ];
 
 /**
- * Правила и политика конфиденциальности (тексты — prisma/content/*.txt; «## » — заголовок
+ * Правила, политика конфиденциальности, соглашение и оферта (тексты — prisma/content/*.txt; «## » — заголовок
  * раздела). Создаются только если страницы ещё нет: правки админа в разделе «Контент»
  * повторный seed не затирает.
  */
 const CONTENT_PAGES = [
   { slug: "rules", title: { ru: "Правила платформы", kg: "Платформанын эрежелери" } },
   { slug: "privacy", title: { ru: "Политика обработки персональных данных", kg: "Жеке маалыматтарды иштетүү саясаты" } },
+  { slug: "terms", title: { ru: "Пользовательское соглашение", kg: "Колдонуучу келишими" } },
+  { slug: "offer", title: { ru: "Публичная оферта", kg: "Ачык оферта" } },
 ] as const;
 
 async function seedContentPages() {

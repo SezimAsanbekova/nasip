@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import * as webpush from "web-push";
 import { getDictionary } from "@/lib/i18n/dictionaries";
 import { hasLocale } from "@/lib/i18n/config";
@@ -130,7 +131,30 @@ export async function dispatchPending() {
   }
 }
 
-/** Запустить рассылку сейчас, не дожидаясь фонового цикла. */
+/**
+ * Запустить рассылку сейчас, не дожидаясь фонового цикла.
+ * На Vercel (serverless) фонового цикла нет, а таймер после ответа может не сработать —
+ * поэтому внутри запроса используем after(): Next.js доделает рассылку после ответа.
+ */
 export function kickDispatch() {
-  setTimeout(() => void dispatchPending().catch(() => {}), 50);
+  const run = () => dispatchPending().catch(() => {});
+  try {
+    after(run);
+  } catch {
+    // Вне запроса (фоновая задача, скрипт) — обычный таймер
+    setTimeout(() => void run(), 50);
+  }
+}
+
+let lastOpportunistic = 0;
+
+/**
+ * Попутная рассылка: частые запросы (опрос колокольчика) раз в 10 секунд подбирают
+ * уведомления, созданные внутри транзакций, — замена фонового цикла на Vercel.
+ */
+export function kickDispatchThrottled() {
+  const now = Date.now();
+  if (now - lastOpportunistic < 10_000) return;
+  lastOpportunistic = now;
+  kickDispatch();
 }

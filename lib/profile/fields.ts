@@ -169,26 +169,8 @@ export function completionPercent(data: ProfileData, genderId: number, hasPhoto:
   return Math.round((filled / (fields.length + 3)) * 100);
 }
 
-const CONTACT_PATTERNS = [
-  /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/gi, // e-mail
-  /\b(?:https?:\/\/|www\.)\S+/gi, // ссылки
-  /\b[\w-]+\.(?:com|ru|kg|kz|uz|org|net|me|io)(?:\/\S*)?\b/gi, // домены без http
-  /(?:^|\s)@[\w.]{3,}/g, // @ник
-  // Названия мессенджеров и соцсетей; границы слова — через \p{L}, иначе кириллица не работает
-  /(?<![\p{L}\d])(?:whats\s?app|telegram|instagram|insta|tiktok|imo|viber|facebook|vk|ватсап|вотсап|ватцап|телеграм|телега|инстаграм|инста|тикток|вайбер)(?![\p{L}\d])/giu,
-];
-
-/** ТЗ 3.4: контакты в текстах анкеты запрещены — вырезаем. removed — было что вырезать. */
-export function stripContacts(text: string): { text: string; removed: boolean } {
-  let result = text;
-  for (const pattern of CONTACT_PATTERNS) result = result.replace(pattern, (m) => (m.startsWith(" ") ? " " : ""));
-  // Телефон — от 9 цифр подряд (с пробелами, скобками, дефисами); годы вроде «2010-2015» не трогаем
-  result = result.replace(/\+?\d[\d\s()-]{7,}\d/g, (m) => (m.replace(/\D/g, "").length >= 9 ? "" : m));
-  result = result.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,!?;:])/g, "$1").trim();
-  return { text: result, removed: result !== text.trim() };
-}
-
-export const hasContacts = (text: string) => stripContacts(text).removed;
+// ТЗ 3.4: контакты в текстах анкеты запрещены — общая проверка с чатом
+export { hasContacts, stripContacts } from "@/lib/moderation/contacts";
 
 // ---------------------------------------------------------------------------
 // «Свой вариант», который уже есть в списке: «Турецкий» в поле «Другой язык»

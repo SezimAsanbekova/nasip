@@ -2,6 +2,8 @@
  * Фоновые задачи сервера (только Node.js, один раз на процесс — при горячей перезагрузке не дублируются):
  *  - рассылка уведомлений (e-mail, push) — раз в 10 секунд;
  *  - окончательное удаление аккаунтов, у которых прошли 30 дней, — раз в час.
+ * На Vercel (serverless) такие циклы ненадёжны: там рассылку запускают сами запросы
+ * (kickDispatch через after()), а удаление — расписание /api/cron/maintenance (vercel.json).
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;

@@ -6,7 +6,7 @@ import { ageFrom } from "@/lib/cabinet";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { checkMessage } from "@/lib/moderation/forbidden-words";
 import { prisma } from "@/lib/prisma";
-import { stripContacts } from "@/lib/profile/fields";
+import { completesPhone, isFragment, stripContacts, stripNumbers } from "@/lib/moderation/contacts";
 import { chatApprovers, waliWatches } from "@/lib/wali/wali";
 import { getSettingNumber } from "@/lib/settings";
 import { notifyMessage } from "@/lib/notifications/notify";
@@ -189,6 +189,12 @@ export type SendResult =
 /** Число блокировок за нарушения в чате — для «2-я блокировка — 7 суток» (ТЗ 3.11) */
 const chatBans = (userId: string) => prisma.userViolation.count({ where: { userId, detectedBy: "ai", entityType: "message", sanctionId: { not: null } } });
 
+/** Сколько раз за сутки автор пытался передать контакты (вырезанные сообщения) */
+const contactAttempts = (userId: string) =>
+  prisma.messageModerationResult.count({
+    where: { createdAt: { gte: new Date(Date.now() - 86_400_000) }, categories: { array_contains: ["contacts"] }, message: { senderUserId: userId } },
+  });
+
 export async function sendMessage(userId: string, chatId: string, rawBody: string, clientMessageId: string | null): Promise<SendResult> {
   const chat = await getChat(userId, chatId);
   if (!chat) return { ok: false, error: "not_found" };
@@ -219,12 +225,29 @@ export async function sendMessage(userId: string, chatId: string, rawBody: strin
 
   // Контакты вырезаем (ТЗ 3.11), автор получит предупреждение
   const stripped = stripContacts(body);
-  const contactsRemoved = stripped.removed;
-  body = stripped.text || "…";
+  let contactsRemoved = stripped.removed;
+  body = stripped.text;
+  // Номер по частям: «0555», потом «123456» — смотрим последние сообщения автора за 10 минут
+  if (!contactsRemoved && isFragment(body)) {
+    const recent = await prisma.message.findMany({
+      where: { chatId, senderUserId: userId, type: "text", createdAt: { gte: new Date(Date.now() - 10 * 60_000) } },
+      orderBy: { sequenceNumber: "desc" },
+      take: 4,
+      select: { body: true },
+    });
+    if (completesPhone(recent.map((m) => m.body).reverse(), body)) {
+      body = stripNumbers(body);
+      contactsRemoved = true;
+    }
+  }
+  body = body || "…";
 
   const started = Date.now();
   const verdict = await checkMessage(body);
-  const status = verdict?.severity === "gross" ? "blocked" : verdict?.severity === "borderline" ? "flagged" : "approved";
+  // Третья попытка передать контакты за сутки — сообщение задерживается, решает модератор
+  const contactRepeat = contactsRemoved && !verdict && (await contactAttempts(userId)) >= 2;
+  const categories = [...(verdict?.categories ?? []), ...(contactsRemoved ? ["contacts"] : [])];
+  const status = verdict?.severity === "gross" ? "blocked" : verdict?.severity === "borderline" || contactRepeat ? "flagged" : "approved";
   const bodyHash = createHash("sha256").update(body.toLowerCase().replace(/\s+/g, " ")).digest("hex");
   const previousBans = verdict?.severity === "gross" ? await chatBans(userId) : 0;
 
@@ -236,7 +259,7 @@ export async function sendMessage(userId: string, chatId: string, rawBody: strin
       select: { id: true, sequenceNumber: true, body: true, moderationStatus: true, createdAt: true },
     });
     await tx.messageModerationResult.create({
-      data: { messageId: created.id, source: "dictionary", verdict: status, categories: verdict?.categories ?? [], processingMs: Date.now() - started },
+      data: { messageId: created.id, source: "dictionary", verdict: status, categories, processingMs: Date.now() - started },
     });
     // Своё сообщение — прочитано автором; «печатает…» снимается
     await tx.chatParticipant.updateMany({ where: { chatId, userId }, data: { typingUntil: null } });
@@ -244,7 +267,7 @@ export async function sendMessage(userId: string, chatId: string, rawBody: strin
 
     if (status === "flagged") {
       // Пограничный случай — модератору (вкладка «Сообщения»)
-      await tx.moderationQueue.create({ data: { entityType: "message", entityId: created.id, source: "ai_flag", priority: "high", dueAt: new Date(Date.now() + 3600_000) } });
+      await tx.moderationQueue.create({ data: { entityType: "message", entityId: created.id, source: contactRepeat ? "contacts_repeat" : "ai_flag", priority: "high", dueAt: new Date(Date.now() + 3600_000) } });
     }
     if (status === "blocked") {
       // Грубое нарушение: блокировка 3 суток, повторное — 7 суток; третье — решает модератор (ТЗ 3.11)

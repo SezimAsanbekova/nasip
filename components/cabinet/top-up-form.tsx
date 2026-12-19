@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { topUpAction, type TopUpState } from "@/app/[lang]/cabinet/wallet/actions";
 import { authButtonClass, authInputClass, FormAlert, Spinner } from "@/components/auth/form-kit";
@@ -53,6 +54,13 @@ export function TopUpForm({ lang, min, max, t }: { lang: string; min: number; ma
         {pending ? <Spinner /> : null}
         {t.pay}
       </button>
+      <p className="text-center text-xs text-muted">
+        {t.offerNote.split("{link}")[0]}
+        <Link href={`/${lang}/offer`} target="_blank" className="font-semibold text-rose underline underline-offset-2 hover:text-rose-dark">
+          {t.offerLink}
+        </Link>
+        {t.offerNote.split("{link}")[1]}
+      </p>
     </form>
   );
 }

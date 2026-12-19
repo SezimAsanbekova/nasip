@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CheckIcon, ShieldCheckIcon } from "@/components/landing/icons";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
+import { shrinkImage } from "@/lib/image-compress";
 import { CameraCapture } from "./camera-capture";
 
 type Texts = Dictionary["selfieCheck"];
@@ -31,7 +32,7 @@ export function VerificationCard({ state, t, camera }: { state: VerificationView
     setSending(true);
     try {
       const body = new FormData();
-      body.append("file", file);
+      body.append("file", await shrinkImage(file));
       const response = await fetchWithRefresh("/api/cabinet/verification", { method: "POST", body });
       const result = (await response.json()) as { ok: true } | { ok: false; error: keyof Texts["errors"] };
       if (result.ok) router.refresh();

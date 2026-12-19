@@ -48,3 +48,8 @@ next-env.d.ts
 
 # Admin credentials
 ADMIN_CREDENTIALS.txt
+
+# Пароли и служебные файлы — не в GitHub
+КАК_ВОЙТИ_В_АДМИНКУ.txt
+МОДЕРАТОР.txt
+livekit.log
