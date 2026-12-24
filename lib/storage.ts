@@ -12,9 +12,11 @@ import { del, get, put } from "@vercel/blob";
  *  - Vercel Blob (закрытый доступ, access: "private") — если задан BLOB_READ_WRITE_TOKEN (Vercel);
  *  - локальная папка STORAGE_DIR (по умолчанию ./storage) — для разработки на компьютере.
  * Ключ (storage_key в БД) одинаковый в обоих: в Blob это путь файла.
+ * turbopackIgnore у fs-вызовов: локальная папка нужна только в разработке — без пометки
+ * сборщик включил бы в серверный пакет весь проект (лимиты размера на Vercel).
  */
 const useBlob = Boolean(process.env.BLOB_READ_WRITE_TOKEN);
-const ROOT = path.resolve(process.env.STORAGE_DIR ?? "storage");
+const ROOT = path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_DIR ?? "storage");
 
 function validKey(key: string) {
   return /^[\w\-./]+$/.test(key) && !key.includes("..") && !key.startsWith("/");
@@ -42,7 +44,7 @@ export async function readObject(key: string): Promise<Buffer | null> {
   const file = resolveKey(key);
   if (!file) return null;
   try {
-    return await readFile(file);
+    return await readFile(/*turbopackIgnore: true*/ file);
   } catch {
     return null;
   }
@@ -56,8 +58,8 @@ export async function writeObject(key: string, data: Buffer): Promise<void> {
   }
   const file = resolveKey(key);
   if (!file) throw new Error(`invalid storage key: ${key}`);
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, data);
+  await mkdir(/*turbopackIgnore: true*/ path.dirname(file), { recursive: true });
+  await writeFile(/*turbopackIgnore: true*/ file, data);
 }
 
 export async function deleteObject(key: string): Promise<void> {
@@ -71,7 +73,7 @@ export async function deleteObject(key: string): Promise<void> {
     return;
   }
   const file = resolveKey(key);
-  if (file) await rm(file, { force: true });
+  if (file) await rm(/*turbopackIgnore: true*/ file, { force: true });
 }
 
 /** Тип по сигнатуре файла: расширению в ключе не доверяем. */

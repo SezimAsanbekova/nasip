@@ -201,6 +201,7 @@ export function RegisterForm({
               <div>
                 <FieldLabel htmlFor="reg-password">{t.password}</FieldLabel>
                 <PasswordInput id="reg-password" name="password" autoComplete="off" labels={passwordLabels} invalid={invalid("password")} describedBy={describe("password")} data-lpignore="true" data-form-type="other" />
+                {invalid("password") ? null : <p className="mt-1.5 text-xs text-muted">{t.passwordHint}</p>}
               </div>
               <div>
                 <FieldLabel htmlFor="reg-password2">{t.password2}</FieldLabel>

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import type { FormState } from "@/components/admin/forms";
 import { writeAudit } from "@/lib/audit";
+import { isValidPassword } from "@/lib/auth/password";
 import { getRequestMeta } from "@/lib/auth/request";
 import { issueSession } from "@/lib/auth/session";
 import { acceptStaffInvite } from "@/lib/auth/staff-invite";
@@ -24,7 +25,7 @@ export async function acceptInviteAction(lang: string, _prev: FormState, fd: For
   if (displayName.length < 2 || displayName.length > 100) return { error: "name" };
   if (genderId !== 1 && genderId !== 2) return { error: "gender" };
   // Пароль сотрудника — любой, какой он сам выберет (без требований к длине и составу)
-  if (!password || password.length > 256) return { error: "password" };
+  if (!isValidPassword(password)) return { error: "password" };
   if (password !== repeat) return { error: "mismatch" };
 
   const meta = await getRequestMeta();

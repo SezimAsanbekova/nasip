@@ -27,7 +27,9 @@ export async function verifyPassword(passwordHash: string | null, password: stri
 }
 
 /**
- * Решение заказчика: требований к паролю нет (ТЗ 3.2 предлагало «8 символов, буквы
- * и цифры»). Только не пустой и не длиннее 256 символов — предел для хеширования.
+ * Новый пароль (регистрация, восстановление, смена, активация сотрудника): от 6 символов,
+ * без требований к буквам и цифрам. Не длиннее 256 — предел для хеширования.
+ * Вход старыми паролями короче 6 символов по-прежнему работает: правило только для новых.
  */
-export const isValidPassword = (password: string) => password.length >= 1 && password.length <= 256;
+export const MIN_PASSWORD_LENGTH = 6;
+export const isValidPassword = (password: string) => password.length >= MIN_PASSWORD_LENGTH && password.length <= 256;

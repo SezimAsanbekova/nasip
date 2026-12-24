@@ -20,3 +20,8 @@
 2026-12-13T21:19:30.439+0600	INFO	livekit	hwstats/cpu.go:223	high cpu load	{"load": 0.9153225806451613}
 2026-12-14T21:43:31.785+0600	INFO	livekit	hwstats/cpu.go:223	high cpu load	{"load": 0.9028056112224448}
 2026-12-19T21:35:52.021+0600	INFO	livekit	hwstats/cpu.go:223	high cpu load	{"load": 0.9400599400599401}
+2026-12-19T23:01:00.138+0600	INFO	livekit	hwstats/cpu.go:223	high cpu load	{"load": 0.9065326633165829}
+2026-12-19T23:06:09.809+0600	INFO	livekit	hwstats/cpu.go:223	high cpu load	{"load": 0.9548192771084337}
+2026-12-19T23:07:09.791+0600	INFO	livekit	hwstats/cpu.go:223	high cpu load	{"load": 0.928714859437751}
+2026-12-19T23:08:37.789+0600	INFO	livekit	hwstats/cpu.go:223	high cpu load	{"load": 0.9028056112224448}
+2026-12-20T00:30:16.083+0600	INFO	livekit	hwstats/cpu.go:223	high cpu load	{"load": 0.9471585244267199}
